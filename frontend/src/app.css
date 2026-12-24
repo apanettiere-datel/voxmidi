@@ -56,3 +56,9 @@
   --color-track-7: var(--track-7);
   --color-track-8: var(--track-8);
 }
+
+/* Phone tool sheets slide up from the bottom */
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}

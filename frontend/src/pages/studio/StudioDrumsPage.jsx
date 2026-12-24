@@ -7,9 +7,12 @@ import AiDrumsPanel from '@/components/voxmidi/studio/AiDrumsPanel'
 import { Toggle, outlineBtn, plainBtn, panel } from '@/components/voxmidi/studio/ui'
 import { useStudio } from '@/lib/studio/StudioContext'
 import { engine } from '@/lib/studio/engine'
+import useNarrow from '@/lib/useNarrow'
 import { DRUM_LANES, BEATS_PER_BAR, isDrums, totalBars, sectionRanges, spliceNotes, updateTrack, trackById, barMap } from '@/lib/studio/project'
 
 const STEPS = 16
+const HALF = 8 // on phones the grid shows half a bar at a time, so each step is finger-sized
+const HOLD_MS = 450 // on touch, holding a hit cycles it through roll and flam
 const HIT = 0.12 // a note within this many beats of a step belongs to it
 
 function findHit(notes, p, t) {
@@ -30,6 +33,17 @@ function DrumEditor() {
   const [playStep, setPlayStep] = useState(-1)
   const [busy, setBusy] = useState(null)
   const paint = useRef(null)
+  const hold = useRef(null)
+  const narrow = useNarrow()
+  const [half, setHalf] = useState(0)
+  const shown = narrow ? Array.from({ length: HALF }, (_, i) => half * HALF + i) : Array.from({ length: STEPS }, (_, i) => i)
+
+  // While playing on a phone, follow the playhead into the other half of the bar
+  useEffect(() => {
+    if (!narrow || playStep < 0) return
+    const h = playStep < HALF ? 0 : 1
+    if (h !== half) setHalf(h)
+  }, [narrow, playStep, half])
 
   const setBar = (b) => setParams({ bar: String(Math.max(0, Math.min(bars - 1, b))), ...(trackId !== 'drums' ? { track: trackId } : {}) }, { replace: true })
   const setNotes = (fn, what) => setProject((p) => updateTrack(p, trackId, (t) => ({ notes: fn(t.notes) })), { what })
@@ -61,8 +75,24 @@ function DrumEditor() {
   function cellDown(e, lane, step, on) {
     if (e.button !== 0) return
     e.preventDefault()
+    if (e.pointerType === 'touch') {
+      // A tap toggles the step on release; holding a hit cycles roll and flam
+      clearTimeout(hold.current?.timer)
+      const h = { lane, step, on, done: false }
+      if (on) h.timer = setTimeout(() => { h.done = true; cycle(null, lane, step) }, HOLD_MS)
+      hold.current = h
+      return
+    }
     paint.current = { add: !on }
     applyCell(lane, step, !on)
+  }
+
+  function cellUp(lane, step) {
+    const h = hold.current
+    hold.current = null
+    if (!h) return
+    clearTimeout(h.timer)
+    if (!h.done && h.lane === lane && h.step === step) applyCell(lane, step, !h.on)
   }
 
   function cellEnter(lane, step, on) {
@@ -71,7 +101,7 @@ function DrumEditor() {
   }
 
   function cycle(e, lane, step) {
-    e.preventDefault()
+    e?.preventDefault()
     const t = o + step * 0.25
     setNotes((notes) => {
       const k = findHit(notes, lane.p, t)
@@ -131,7 +161,7 @@ function DrumEditor() {
   const barNotes = drums.notes.filter((n) => n.t >= o - HIT && n.t < o + BEATS_PER_BAR - HIT)
 
   return (
-    <div className="flex-1 overflow-auto px-5 py-4">
+    <div className="flex-1 overflow-auto px-3 sm:px-5 py-4">
       <div className="flex items-center gap-3 mb-4 flex-wrap">
         <button type="button" onClick={() => navigate('/song')} className={plainBtn}>
           <ChevronLeftIcon className="size-4" />
@@ -147,12 +177,21 @@ function DrumEditor() {
           <span className="font-mono tabular-nums text-sm text-primary min-w-[80px] text-center">Bar {bar + 1} / {bars}</span>
           <button type="button" onClick={() => setBar(bar + 1)} disabled={bar >= bars - 1} className={outlineBtn} aria-label="Next bar"><ChevronRightIcon className="size-4" /></button>
         </div>
+        {narrow && (
+          <div className="flex rounded-lg border border-line-strong p-0.5" role="group" aria-label="Which half of the bar">
+            {['Beats 1-2', 'Beats 3-4'].map((label, h) => (
+              <button key={h} type="button" aria-pressed={half === h} onClick={() => setHalf(h)} className={clsx('rounded-md px-3 py-1.5 text-xs font-medium', half === h ? 'bg-accent-strong text-white' : 'text-muted')}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="rounded-xl border border-line bg-canvas overflow-hidden select-none">
         <div className="flex gap-0.5 px-2.5 pt-2 pb-1.5 border-b border-line">
-          <div className="w-[104px] flex-none" />
-          {Array.from({ length: STEPS }, (_, i) => (
+          <div className="w-[64px] sm:w-[104px] flex-none" />
+          {shown.map((i) => (
             <div key={i} className={clsx('flex-1 min-w-0 text-center font-mono text-[10px]', i === playStep ? 'text-accent-text' : i % 4 === 0 ? 'text-faint' : 'text-muted')}>
               {i % 4 === 0 ? i / 4 + 1 : '·'}
             </div>
@@ -161,11 +200,11 @@ function DrumEditor() {
 
         {DRUM_LANES.map((lane) => (
           <div key={lane.id} className="flex items-center gap-0.5 px-2.5 py-[3px]">
-            <div className="w-[104px] flex-none flex items-center gap-1.5">
+            <div className="w-[64px] sm:w-[104px] flex-none flex items-center gap-1.5">
               <span className="size-[7px] rounded-sm" style={{ background: lane.color }} />
               <span className="text-xs text-muted">{lane.label}</span>
             </div>
-            {Array.from({ length: STEPS }, (_, step) => {
+            {shown.map((step) => {
               const n = barNotes.find((x) => x.p === lane.p && Math.abs(x.t - (o + step * 0.25)) < HIT)
               const on = !!n
               return (
@@ -174,6 +213,8 @@ function DrumEditor() {
                   type="button"
                   title={`${lane.label} step ${step + 1}`}
                   onPointerDown={(e) => cellDown(e, lane, step, on)}
+                  onPointerUp={() => cellUp(lane, step)}
+                  onPointerCancel={() => { clearTimeout(hold.current?.timer); hold.current = null }}
                   onPointerEnter={() => cellEnter(lane, step, on)}
                   onContextMenu={(e) => cycle(e, lane, step)}
                   className={clsx('flex-1 min-w-0 h-6 pointer-coarse:h-11 rounded-[4px] border text-[10px] leading-none text-white touch-none', on ? 'border-transparent' : 'border-zinc-800', step === playStep && 'ring-1 ring-indigo-400')}
@@ -190,8 +231,8 @@ function DrumEditor() {
         ))}
 
         <div className="flex items-end gap-0.5 px-2.5 py-2.5 border-t border-line">
-          <div className="w-[104px] flex-none text-xs text-faint">Velocity</div>
-          {Array.from({ length: STEPS }, (_, step) => {
+          <div className="w-[64px] sm:w-[104px] flex-none text-xs text-faint">Velocity</div>
+          {shown.map((step) => {
             const ns = barNotes.filter((x) => Math.abs(x.t - (o + step * 0.25)) < HIT)
             const v = ns.length ? Math.max(...ns.map((x) => x.v)) : 0
             return (
@@ -233,7 +274,7 @@ function DrumEditor() {
           <p className="text-xs text-faint">Swing and humanize apply to playback and to the exported MIDI.</p>
         </div>
 
-        <div className={clsx(panel, 'flex-none w-[260px] p-4 flex flex-col gap-2.5')}>
+        <div className={clsx(panel, 'flex-1 sm:flex-none min-w-0 sm:w-[260px] p-4 flex flex-col gap-2.5')}>
           <div className="text-sm font-semibold text-primary">Not feeling this bar?</div>
           <p className="text-xs leading-4 text-faint">Rewrites one bar only. The rest of the pattern stays exactly as you left it.</p>
           <button type="button" onClick={regenBar} disabled={!!busy} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent-strong hover:bg-accent disabled:opacity-50 px-3 py-1.5 text-sm font-semibold text-white">
@@ -244,8 +285,11 @@ function DrumEditor() {
         </div>
       </div>
       {trackId === 'drums' && <AiDrumsPanel />}
-      <p className="mt-3.5 text-xs text-faint">
+      <p className="mt-3.5 text-xs text-faint pointer-coarse:hidden">
         Click a step to toggle it, or drag across steps to paint. Right-click a step to cycle it through roll and flam. Drag a velocity bar up or down.
+      </p>
+      <p className="mt-3.5 text-xs text-faint hidden pointer-coarse:block">
+        Tap a step to toggle it. Hold a hit to cycle it through roll and flam. Drag a velocity bar up or down.
       </p>
     </div>
   )

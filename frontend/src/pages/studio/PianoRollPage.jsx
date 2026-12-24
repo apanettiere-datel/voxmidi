@@ -7,11 +7,13 @@ import RealPartPanel from '@/components/voxmidi/studio/RealPartPanel'
 import { outlineBtn, plainBtn } from '@/components/voxmidi/studio/ui'
 import { useStudio } from '@/lib/studio/StudioContext'
 import { engine } from '@/lib/studio/engine'
+import useNarrow from '@/lib/useNarrow'
 import { scalePcs, SHARP_NAMES, FLAT_NAMES, parseKey } from '@/lib/studio/theory'
 import { colorOf, isDrums, BEATS_PER_BAR, sectionRanges, updateTrack, trackById } from '@/lib/studio/project'
 
-const PPB = 28   // px per beat
-const ROW = 14   // px per semitone
+// px per beat and per semitone; phones get bigger cells so notes fit a finger
+const PPB_WIDE = 28, PPB_NARROW = 44
+const ROW_WIDE = 14, ROW_NARROW = 22
 const CHORD_LANE = 26
 const VEL_LANE = 56
 
@@ -33,6 +35,9 @@ function drag(e, onMove, onDone) {
 
 function RollEditor() {
   const navigate = useNavigate()
+  const narrow = useNarrow()
+  const PPB = narrow ? PPB_NARROW : PPB_WIDE
+  const ROW = narrow ? ROW_NARROW : ROW_WIDE
   const { project, setProject, selTrack, setSelTrack, selSection, setSelSection, rewrite, toast } = useStudio()
   const editable = project.tracks.filter((t) => t.kind === 'midi' && !isDrums(t))
   const trackId = editable.some((t) => t.id === selTrack) ? selTrack : editable[0]?.id || 'bass'
@@ -65,7 +70,7 @@ function RollEditor() {
     const inside = b != null && b >= start && b < end
     head.current.style.opacity = inside ? '1' : '0'
     if (inside) head.current.style.transform = `translateX(${(b - start) * PPB}px)`
-  }), [start, end])
+  }), [start, end, PPB])
 
   // Delete / Backspace removes the selected note
   useEffect(() => {
@@ -195,7 +200,7 @@ function RollEditor() {
           <span className="text-sm font-semibold text-primary min-w-[60px] text-center">{sec.kind}</span>
           <button type="button" onClick={() => setSelSection(Math.min(project.sections.length - 1, secIndex + 1))} disabled={secIndex >= project.sections.length - 1} className={outlineBtn} aria-label="Next section"><ChevronRightIcon className="size-3.5" /></button>
         </div>
-        <span className="font-mono tabular-nums text-xs text-faint whitespace-nowrap">{inSec.length} notes · {sec.bars} bars · {track.sound}</span>
+        <span className="hidden sm:inline font-mono tabular-nums text-xs text-faint whitespace-nowrap">{inSec.length} notes · {sec.bars} bars · {track.sound}</span>
         <div className="flex-1" />
         {tools.map(([label, fn, disabled]) => (
           <button key={label} type="button" onClick={fn} disabled={disabled} className={clsx(outlineBtn, 'whitespace-nowrap', /\d/.test(label) && 'font-mono')}>{label}</button>
@@ -274,7 +279,7 @@ function RollEditor() {
             {/* Velocity lane */}
             <div className="relative border-t border-zinc-800 bg-zinc-900" style={{ width: beats * PPB, height: VEL_LANE }}>
               {inSec.map(({ n, idx }) => (
-                <div key={idx} onPointerDown={(e) => velNote(e, idx)} className="absolute bottom-0 w-1 rounded-t-[2px] cursor-ns-resize touch-none"
+                <div key={idx} onPointerDown={(e) => velNote(e, idx)} className="absolute bottom-0 w-1 pointer-coarse:w-2.5 rounded-t-[2px] cursor-ns-resize touch-none"
                   style={{ left: (n.t - start) * PPB, height: `${(n.v / 127) * 100}%`, background: sel === idx ? '#fff' : color }} />
               ))}
             </div>
@@ -282,7 +287,7 @@ function RollEditor() {
         </div>
       </div>
       <RealPartPanel key={trackId} trackId={trackId} />
-      <p className="flex-none px-4 py-2 text-xs text-faint border-t border-line">
+      <p className="flex-none px-4 py-2 text-xs text-faint border-t border-line pointer-coarse:hidden">
         Click the grid to add a note. Drag a note to move it, drag its right edge to change length, drag a velocity bar to change how hard it plays. Delete removes the selected note.
       </p>
     </div>

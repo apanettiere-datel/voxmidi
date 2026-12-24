@@ -9,6 +9,8 @@ import {
 import TrackInspector from '@/components/voxmidi/studio/TrackInspector'
 import EditorFrame from '@/components/voxmidi/studio/EditorFrame'
 import BandPanel from '@/components/voxmidi/studio/BandPanel'
+import ToolSheet from '@/components/voxmidi/studio/ToolSheet'
+import useNarrow from '@/lib/useNarrow'
 import SongBuilderPanel from '@/components/voxmidi/studio/SongBuilderPanel'
 import StemSplitButton from '@/components/voxmidi/studio/StemSplitButton'
 import { Wave } from '@/components/voxmidi/studio/ui'
@@ -26,18 +28,6 @@ const RH = 72        // track row height (fits name, sound and mute/solo/volume 
 const HEAD_W = 248   // track-head column
 const HEAD_W_NARROW = 150 // on phones, so the timeline keeps most of the width
 
-// True on phone-width screens
-function useNarrow(query = '(max-width: 639px)') {
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches)
-  useEffect(() => {
-    const m = window.matchMedia?.(query)
-    if (!m) return
-    const on = () => setNarrow(m.matches)
-    m.addEventListener?.('change', on)
-    return () => m.removeEventListener?.('change', on)
-  }, [query])
-  return narrow
-}
 const SECTIONS_H = 52
 const BARS_H = 18
 const SNAPS = [['Bar', 4], ['Beat', 1], ['1/16', 0.25], ['Off', 0]]
@@ -593,10 +583,10 @@ function SongTimeline() {
           <ArrowPathIcon className="size-3.5" />Regenerate selection
         </button>
         <StemSplitButton sc={tg?.clip || null} className={tool} />
-        <button type="button" className={clsx(tool, 'text-accent-text', bandOpen && 'bg-accent-surface')} onClick={() => setBandOpen((v) => !v)} title="Generate an instrument stem that fits your mix, free">
+        <button type="button" className={clsx(tool, 'text-accent-text', bandOpen && 'bg-accent-surface')} onClick={() => { setBandOpen((v) => !v); if (narrow) setSongOpen(false) }} title="Generate an instrument stem that fits your mix, free">
           <SparklesIcon className="size-3.5" />+ Band
         </button>
-        <button type="button" className={clsx(tool, 'text-accent-text', songOpen && 'bg-accent-surface')} onClick={() => setSongOpen((v) => !v)} title="Have Claude write a whole song, then sing it on the local GPU, free">
+        <button type="button" className={clsx(tool, 'text-accent-text', songOpen && 'bg-accent-surface')} onClick={() => { setSongOpen((v) => !v); if (narrow) setBandOpen(false) }} title="Have Claude write a whole song, then sing it on the local GPU, free">
           <SparklesIcon className="size-3.5" />Make a song
         </button>
         <div className="flex-1" />
@@ -773,8 +763,8 @@ function SongTimeline() {
           <TrackInspector trackId={inspect} onClose={() => setInspect(null)} />
         </div>
       )}
-      {bandOpen && <div className="flex-none max-h-[48vh] overflow-y-auto border-t border-line-strong"><BandPanel /></div>}
-      {songOpen && <div className="flex-none max-h-[48vh] overflow-y-auto border-t border-line-strong"><SongBuilderPanel /></div>}
+      {bandOpen && <ToolSheet title="Band" onClose={() => setBandOpen(false)}><BandPanel /></ToolSheet>}
+      {songOpen && <ToolSheet title="Write and sing" onClose={() => setSongOpen(false)}><SongBuilderPanel /></ToolSheet>}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
     </div>
   )
