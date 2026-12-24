@@ -21,11 +21,21 @@ export async function shortSongs(page, sections = [['Verse', 2], ['Chorus', 2]])
 }
 
 export async function makeSong(page, prompt = 'chill lo-fi beat with soft keys, 85 bpm') {
-  await page.goto('/describe')
+  await go(page, '/describe')
   await page.getByPlaceholder(/late night drive/i).fill(prompt)
   await page.getByRole('button', { name: /Generate Beat/ }).click()
   await page.getByRole('button', { name: 'Open the song' }).click()
   await expect(page).toHaveURL(/\/song$/)
+  await loaded(page)
+}
+
+// Pages load their code on first visit: wait until the loading note is gone.
+export async function loaded(page) {
+  await expect(page.getByText('Loading...', { exact: true })).toHaveCount(0, { timeout: 20_000 })
+}
+export async function go(page, url) {
+  await page.goto(url)
+  await loaded(page)
 }
 
 const read = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), STORE_KEY)

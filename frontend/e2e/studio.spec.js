@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import fs from 'fs'
-import { watch, shortSongs, makeSong, project, noteCount, takeIds, isTouch } from './helpers'
+import { watch, shortSongs, makeSong, project, noteCount, takeIds, isTouch, go } from './helpers'
 
 test.beforeEach(async ({ page }) => { await shortSongs(page) })
 
@@ -28,7 +28,7 @@ test('describe a beat, play it and export valid files', async ({ page }) => {
 test('piano roll: tap or click adds a note, a finger swipe only scrolls', async ({ page }, testInfo) => {
   const problems = watch(page)
   await makeSong(page)
-  await page.goto('/song/roll')
+  await go(page, '/song/roll')
   const grid = page.locator('div.cursor-crosshair').first()
   const before = await noteCount(page)
   if (isTouch(testInfo)) {
@@ -51,7 +51,7 @@ test('piano roll: tap or click adds a note, a finger swipe only scrolls', async 
 test('drum editor: toggle a step and undo it', async ({ page }) => {
   const problems = watch(page)
   await makeSong(page)
-  await page.goto('/song/drums')
+  await go(page, '/song/drums')
   const hits = async () => Number((await page.getByText(/\d+ hits/).first().innerText()).match(/\d+/)[0])
   const before = await hits()
   const label = await page.getByText('Snare', { exact: true }).first().boundingBox()
@@ -65,7 +65,7 @@ test('drum editor: toggle a step and undo it', async ({ page }) => {
 test('record a take with the microphone and place it', async ({ page }) => {
   const problems = watch(page)
   await makeSong(page)
-  await page.goto('/record')
+  await go(page, '/record')
   await page.getByRole('button', { name: 'Guitar or keys' }).first().click()
   await page.getByRole('button', { name: 'Record', exact: true }).last().click()
   await page.waitForTimeout(8000)
@@ -81,7 +81,7 @@ test('record a take with the microphone and place it', async ({ page }) => {
 test('tap a groove with K, S and H', async ({ page }) => {
   const problems = watch(page)
   await makeSong(page)
-  await page.goto('/tap')
+  await go(page, '/tap')
   for (const k of 'kshkhshk') { await page.keyboard.press(k); await page.waitForTimeout(120) }
   await expect(page.getByText('Captured onsets: 8')).toBeVisible()
   await page.getByRole('button', { name: 'Snap to the grid' }).click()
@@ -91,7 +91,7 @@ test('tap a groove with K, S and H', async ({ page }) => {
 
 test('build a band around an uploaded riff', async ({ page }) => {
   const problems = watch(page)
-  await page.goto('/riff')
+  await go(page, '/riff')
   await page.locator('input[type=file]').first().setInputFiles('e2e/fixtures/riff.wav')
   await expect(page.getByText(/100 BPM · A minor/)).toBeVisible({ timeout: 30_000 })
   await page.getByRole('button', { name: /Confirm/ }).first().click()
@@ -124,12 +124,12 @@ test('AI tools place their stand-in results', async ({ page }, testInfo) => {
   await expect.poll(async () => (await project(page)).tracks.find((t) => t.id === 'band_guitar')?.clips?.length || 0, { timeout: 60_000 }).toBe(1)
 
   // Drum editor: real drums preview
-  await page.goto('/song/drums')
+  await go(page, '/song/drums')
   await page.getByRole('button', { name: /Make Real Drums/ }).click()
   await expect(page.getByText(/Preview only/)).toBeVisible({ timeout: 60_000 })
 
   // Piano roll: real instrument, AI cover and polish each replace the take
-  await page.goto('/song/roll')
+  await go(page, '/song/roll')
   const open = page.getByText(/Make .* sound real/).first()
   if (await open.count()) await open.click()
   for (const name of ['Real Instrument', 'AI Cover', 'Polish with AI']) {

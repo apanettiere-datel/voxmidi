@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { shortSongs, makeSong } from './helpers'
+import { shortSongs, makeSong, go } from './helpers'
 
 const ROUTES = ['/describe', '/record', '/tap', '/song', '/song/drums', '/song/roll', '/riff', '/generate', '/jam', '/drums', '/midi', '/library', '/settings']
 
@@ -9,7 +9,7 @@ test('no screen scrolls sideways and the studio controls stay on screen', async 
   await makeSong(page)
   const bad = []
   for (const r of ROUTES) {
-    await page.goto(r)
+    await go(page, r)
     await page.waitForTimeout(300)
     const issues = await page.evaluate(() => {
       const out = []
@@ -29,6 +29,6 @@ test('no screen scrolls sideways and the studio controls stay on screen', async 
   }
   expect(bad).toEqual([])
   // The song menu (save and open songs) is there at every width
-  await page.goto('/song')
+  await go(page, '/song')
   await expect(page.getByRole('button', { name: /Chill lo-fi/ }).first()).toBeVisible()
 })
