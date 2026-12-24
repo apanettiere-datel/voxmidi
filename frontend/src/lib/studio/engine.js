@@ -459,11 +459,16 @@ export const engine = new Engine()
 
 // ─── Offline mixdown ─────────────────────────────────────────────────────────
 
-export async function renderMix(project, takes, sampleRate = 44100) {
+// The mix the AI services listen to (Band, Sing it): mono at 24 kHz is about a
+// quarter of the work of an export render and a sixth of the upload, so long
+// songs render quickly on phones and stay far under the server's 50 MB limit.
+export const GUIDE_MIX = { sampleRate: 24000, channels: 1 }
+
+export async function renderMix(project, takes, sampleRate = 44100, channels = 2) {
   const spb = 60 / project.tempo
   const beats = songEndBeats(project)
   const seconds = beats * spb + 2
-  const ctx = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate)
+  const ctx = new OfflineAudioContext(channels, Math.ceil(seconds * sampleRate), sampleRate)
   const master = masterBus(ctx)
   const voices = new Voices(ctx, master)
   voices.setLevels(project)

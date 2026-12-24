@@ -5,7 +5,7 @@ import { Button } from '@/components/catalyst/button'
 import { useAuthFetch } from '@/lib/authFetch'
 import { useJobs } from '@/lib/JobsContext'
 import { useStudio } from '@/lib/studio/StudioContext'
-import { engine, renderMix } from '@/lib/studio/engine'
+import { engine, renderMix, GUIDE_MIX } from '@/lib/studio/engine'
 import { wavBytes } from '@/lib/studio/files'
 import { placeStem } from '@/lib/studio/bandStem'
 import { Pill, Callout, panel } from './ui'
@@ -69,7 +69,7 @@ export default function BandPanel() {
     setError(null)
     setBusy(true)
     try {
-      const rendered = await renderMix(project, engine.takes)
+      const rendered = await renderMix(project, engine.takes, GUIDE_MIX.sampleRate, GUIDE_MIX.channels)
       const bytes = wavBytes(rendered)
       const form = new FormData()
       form.append('mix', new Blob([bytes], { type: 'audio/wav' }), 'mix.wav')

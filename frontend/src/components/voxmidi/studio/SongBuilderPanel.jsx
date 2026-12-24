@@ -5,7 +5,7 @@ import { Button } from '@/components/catalyst/button'
 import { useAuthFetch } from '@/lib/authFetch'
 import { useJobs } from '@/lib/JobsContext'
 import { useStudio } from '@/lib/studio/StudioContext'
-import { engine, renderMix } from '@/lib/studio/engine'
+import { engine, renderMix, GUIDE_MIX } from '@/lib/studio/engine'
 import { wavBytes } from '@/lib/studio/files'
 import { fromServer, NEW_TRACKS, roleOf } from '@/lib/studio/project'
 import { placeStem } from '@/lib/studio/bandStem'
@@ -146,7 +146,7 @@ export default function SongBuilderPanel() {
       // The melody is the singer's guide, not a part of the backing: keep it out
       // of the render so the voice doesn't fight an instrument doubling it.
       const guide = { ...project, tracks: project.tracks.map((t) => (roleOf(t) === 'melody' ? { ...t, mute: true, solo: false } : t)) }
-      const rendered = await renderMix(guide, engine.takes)
+      const rendered = await renderMix(guide, engine.takes, GUIDE_MIX.sampleRate, GUIDE_MIX.channels)
       const bytes = wavBytes(rendered)
       const form = new FormData()
       form.append('mix', new Blob([bytes], { type: 'audio/wav' }), 'mix.wav')
