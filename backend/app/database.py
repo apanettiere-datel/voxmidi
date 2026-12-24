@@ -17,7 +17,11 @@ from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 DATA_DIR = Path(os.environ.get("VOXMIDI_DATA_DIR") or (Path(__file__).parent.parent / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-DATABASE_URL = f"sqlite:///{DATA_DIR / 'voxmidi.db'}"
+# VOXMIDI_DB_PATH lets a server keep its live database in an untracked file
+# (the home PC uses backend/data/voxmidi-live.db) instead of the voxmidi.db
+# that is committed to git.
+DB_PATH = Path(os.environ.get("VOXMIDI_DB_PATH") or (DATA_DIR / "voxmidi.db"))
+DATABASE_URL = f"sqlite:///{DB_PATH}"
 
 engine = create_engine(
     DATABASE_URL,

@@ -29,6 +29,9 @@ services:
       - upload_tmp:/tmp/voxmidi
     environment:
       - PYTHONUNBUFFERED=1
+      # Live database in an untracked file on the mounted volume, so git pulls
+      # never touch it. scripts/deploy-workstation.sh creates it on first run.
+      - VOXMIDI_DB_PATH=/app/data/voxmidi-live.db
     restart: unless-stopped
 
 volumes:

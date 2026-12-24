@@ -69,7 +69,31 @@ Leave blank for dev mode (no auth required).
 
 ---
 
-## Deploy to Hetzner
+## Home PC (current host)
+
+VoxMIDI runs on the home PC (ap-wsl) behind the voxmidi Cloudflare tunnel,
+with `docker-compose.workstation.yml`:
+
+- nginx on `127.0.0.1:8081` serves `frontend/dist` and proxies `/api` to the backend
+- backend on `127.0.0.1:3002`, data in `backend/data` (live database: `backend/data/voxmidi-live.db`, not in git)
+- ACE-Step and Demucs run on the host and are reached from the backend at `172.28.0.1`
+- the tunnel (cloudflared) points at `http://localhost:8081`
+
+Deploy after `git pull`:
+```bash
+bash scripts/deploy-workstation.sh
+```
+It saves the old container's database first, backs up the live one, builds the
+frontend, rebuilds the containers and checks `/api/health`.
+
+Env files: copy `backend/.env.example` to `backend/.env` and `frontend/.env.example`
+to `frontend/.env`, then fill in the keys you want live.
+
+Tests: `cd backend && ./run_tests.sh` and `cd frontend && npm test`.
+
+The Lightsail workflow (`.github/workflows/deploy.yml`) is kept but only runs by hand.
+
+## Deploy to Hetzner (old)
 
 ### One-time server setup
 ```bash

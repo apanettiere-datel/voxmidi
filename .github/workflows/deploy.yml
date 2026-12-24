@@ -1,8 +1,9 @@
-name: Deploy VoxMIDI
+name: Deploy VoxMIDI to Lightsail
 
+# VoxMIDI now runs on the home PC behind the Cloudflare tunnel
+# (scripts/deploy-workstation.sh). This Lightsail deploy no longer runs on
+# every push to main; start it by hand from the Actions tab if you need it.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       no_cache:

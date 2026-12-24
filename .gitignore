@@ -17,3 +17,9 @@ __pycache__/
 *.pt
 *.bin
 *.safetensors
+
+# Server data (home PC): live database, backups, saved MIDI and takes
+backend/data/voxmidi-live.db
+backend/data/backups/
+backend/data/midi/
+backend/data/user_takes/

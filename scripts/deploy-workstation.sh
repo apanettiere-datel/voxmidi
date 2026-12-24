@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Deploy VoxMIDI on the home PC (ap-wsl) that sits behind the voxmidi
+# Cloudflare tunnel. Run from the repo root after `git pull`:
+#     bash scripts/deploy-workstation.sh
+#
+# What it does:
+#   1. Stops the backend and saves the database the old container held at
+#      /data/voxmidi.db (older images kept it there, and a rebuild wipes it).
+#   2. On the first run, creates backend/data/voxmidi-live.db from that copy
+#      (or from the committed voxmidi.db if there was none). That file is the
+#      live database from then on, and git never touches it.
+#   3. Backs up the live database, builds the frontend, rebuilds and starts
+#      nginx (127.0.0.1:8081) and the backend (127.0.0.1:3002).
+#   4. Checks /api/health through nginx, which is what the tunnel points at.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+COMPOSE=(docker compose -f docker-compose.workstation.yml)
+DATA=backend/data
+LIVE="$DATA/voxmidi-live.db"
+BACKUPS="$DATA/backups"
+TS="$(date +%Y%m%d-%H%M%S)"
+
+if [ ! -f backend/.env ]; then
+  echo "backend/.env is missing. Copy backend/.env.example to backend/.env and fill in your keys." >&2
+  exit 1
+fi
+mkdir -p "$BACKUPS"
+
+echo "== 1. Saving the running container's database"
+CID="$("${COMPOSE[@]}" ps -aq backend 2>/dev/null || true)"
+OLD_COPY=""
+if [ -n "$CID" ]; then
+  "${COMPOSE[@]}" stop backend >/dev/null || true
+  if docker cp "$CID:/data/voxmidi.db" "$BACKUPS/voxmidi-container-$TS.db" 2>/dev/null; then
+    OLD_COPY="$BACKUPS/voxmidi-container-$TS.db"
+    echo "   saved /data/voxmidi.db to $OLD_COPY"
+  else
+    echo "   no /data/voxmidi.db in the old container (fine on the new layout)"
+  fi
+else
+  echo "   no backend container yet"
+fi
+
+echo "== 2. Live database"
+if [ ! -f "$LIVE" ]; then
+  if [ -n "$OLD_COPY" ]; then
+    cp "$OLD_COPY" "$LIVE"; echo "   created $LIVE from the old container's database"
+  else
+    cp "$DATA/voxmidi.db" "$LIVE"; echo "   created $LIVE from the committed voxmidi.db"
+  fi
+else
+  cp "$LIVE" "$BACKUPS/voxmidi-live-$TS.db"; echo "   backed up $LIVE"
+fi
+
+echo "== 3. Building the frontend"
+(cd frontend && npm ci && npm run build)
+
+echo "== 4. Rebuilding and starting nginx and the backend"
+"${COMPOSE[@]}" up -d --build
+
+echo "== 5. Health check through nginx (the tunnel's target)"
+for i in $(seq 1 30); do
+  if out="$(curl -fsS http://127.0.0.1:8081/api/health 2>/dev/null)"; then
+    echo "   $out"
+    echo "Done. If the site still fails from outside, check that cloudflared is running and its"
+    echo "tunnel points at http://localhost:8081 (see STATUS.md, Home PC)."
+    exit 0
+  fi
+  sleep 2
+done
+echo "The backend did not answer on 127.0.0.1:8081. Logs: ${COMPOSE[*]} logs --tail 100 backend" >&2
+exit 1
