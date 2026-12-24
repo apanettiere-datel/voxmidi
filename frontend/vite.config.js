@@ -10,6 +10,20 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Big libraries in their own files, so a page change doesn't re-download them
+        manualChunks: {
+          react: ['react', 'react-dom', 'react-router-dom'],
+          clerk: ['@clerk/clerk-react'],
+          tone: ['tone'],
+          midi: ['@tonejs/midi'],
+          ui: ['@headlessui/react', 'framer-motion', 'motion'],
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.js'],

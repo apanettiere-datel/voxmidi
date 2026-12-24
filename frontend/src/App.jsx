@@ -4,25 +4,25 @@ import { SidebarLayout } from '@/components/catalyst/sidebar-layout'
 import { Sidebar, SidebarBody, SidebarFooter, SidebarHeader, SidebarHeading, SidebarItem, SidebarLabel, SidebarSection } from '@/components/catalyst/sidebar'
 import { Navbar, NavbarSpacer } from '@/components/catalyst/navbar'
 import { SignedIn, SignedOut, RedirectToSignIn, UserButton, useUser, useClerk } from '@clerk/clerk-react'
-import { useCallback } from 'react'
+import { useCallback, lazy, Suspense } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-import GeneratePage from '@/pages/GeneratePage'
-import JamPage from '@/pages/JamPage'
-import DrumGridPage from '@/pages/DrumGridPage'
-import MidiWorkshopPage from '@/pages/MidiWorkshopPage'
-import LibraryPage from '@/pages/LibraryPage'
-import SettingsPage from '@/pages/SettingsPage'
-import SignInPage from '@/pages/SignInPage'
-import SignUpPage from '@/pages/SignUpPage'
-import SharePage from '@/pages/SharePage'
+const GeneratePage = lazy(() => import('@/pages/GeneratePage'))
+const JamPage = lazy(() => import('@/pages/JamPage'))
+const DrumGridPage = lazy(() => import('@/pages/DrumGridPage'))
+const MidiWorkshopPage = lazy(() => import('@/pages/MidiWorkshopPage'))
+const LibraryPage = lazy(() => import('@/pages/LibraryPage'))
+const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
+const SignInPage = lazy(() => import('@/pages/SignInPage'))
+const SignUpPage = lazy(() => import('@/pages/SignUpPage'))
+const SharePage = lazy(() => import('@/pages/SharePage'))
 import DescribePage from '@/pages/studio/DescribePage'
-import SongPage from '@/pages/studio/SongPage'
-import StudioDrumsPage from '@/pages/studio/StudioDrumsPage'
-import PianoRollPage from '@/pages/studio/PianoRollPage'
-import RecordPage from '@/pages/studio/RecordPage'
-import RiffPage from '@/pages/studio/RiffPage'
-import TapPage from '@/pages/studio/TapPage'
+const SongPage = lazy(() => import('@/pages/studio/SongPage'))
+const StudioDrumsPage = lazy(() => import('@/pages/studio/StudioDrumsPage'))
+const PianoRollPage = lazy(() => import('@/pages/studio/PianoRollPage'))
+const RecordPage = lazy(() => import('@/pages/studio/RecordPage'))
+const RiffPage = lazy(() => import('@/pages/studio/RiffPage'))
+const TapPage = lazy(() => import('@/pages/studio/TapPage'))
 import PlanCard from '@/components/voxmidi/studio/PlanCard'
 import { StudioProvider, useStudio } from '@/lib/studio/StudioContext'
 import { totalBars } from '@/lib/studio/project'
@@ -160,6 +160,7 @@ function AppRoutes() {
   return (
     <StudioProvider>
       <AppLayout>
+        <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/" element={<Navigate to="/describe" replace />} />
           <Route path="/generate" element={<GeneratePage />} />
@@ -176,26 +177,32 @@ function AppRoutes() {
           <Route path="/riff" element={<RiffPage />} />
           <Route path="/tap" element={<TapPage />} />
         </Routes>
+        </Suspense>
       </AppLayout>
     </StudioProvider>
   )
 }
 
+// Shown for the moment a page's code is loading (pages load on first visit)
+function PageLoading() {
+  return <div className="p-8 text-sm text-faint" role="status">Loading...</div>
+}
+
 export default function App() {
   if (!CLERK_KEY) {
     return (
-      <>
+      <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/share/:jobId" element={<SharePage />} />
           <Route path="/*" element={<AppRoutes />} />
         </Routes>
         <JobsNotificationBar />
-      </>
+      </Suspense>
     )
   }
 
   return (
-    <>
+    <Suspense fallback={<PageLoading />}>
       <Routes>
         <Route path="/sign-in/*" element={<SignInPage />} />
         <Route path="/sign-up/*" element={<SignUpPage />} />
@@ -215,6 +222,6 @@ export default function App() {
         />
       </Routes>
       <JobsNotificationBar />
-    </>
+    </Suspense>
   )
 }

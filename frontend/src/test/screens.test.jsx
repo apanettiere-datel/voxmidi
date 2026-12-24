@@ -32,6 +32,8 @@ describe('every screen opens', () => {
   for (const [path, text] of SCREENS) {
     it(path, async () => {
       renderApp(path)
+      // pages load on first visit, so wait until the loading note is gone
+      await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull(), { timeout: 5000 })
       await new Promise((r) => setTimeout(r, 50))
       expect(document.body.textContent.length).toBeGreaterThan(20)
       if (text) expect(screen.getAllByText(text).length).toBeGreaterThan(0)
