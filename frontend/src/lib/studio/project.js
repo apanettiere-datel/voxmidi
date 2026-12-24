@@ -92,10 +92,18 @@ export function barMap(sections) {
   return out
 }
 
+// Words a name shouldn't end on ("Chill lo-fi beat with" reads cut off)
+const TRAILING = new Set(['a', 'an', 'the', 'and', 'or', 'with', 'of', 'in', 'on', 'for', 'to', 'at', 'about', 'around', 'like', 'into', 'from', 'by', 'but', 'that'])
+
 export function projectName(prompt) {
-  const words = (prompt || '').replace(/[^\p{L}\p{N}\s'-]/gu, ' ').trim().split(/\s+/).filter(Boolean)
+  // The first phrase, without tempo and key details ("85 bpm", "in F# minor")
+  const phrase = (prompt || '').split(/[,.;:!?\n]/)[0]
+    .replace(/\b\d+\s*bpm\b/gi, ' ')
+    .replace(/\bin\s+[a-g][#b]?\s*(major|minor|maj|min|m)?\b/gi, ' ')
+  const words = phrase.replace(/[^\p{L}\p{N}\s'-]/gu, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 4)
+  while (words.length > 1 && TRAILING.has(words[words.length - 1].toLowerCase())) words.pop()
   if (!words.length) return 'Untitled song'
-  const name = words.slice(0, 4).join(' ')
+  const name = words.join(' ')
   return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase()
 }
 

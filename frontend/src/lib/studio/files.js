@@ -91,7 +91,16 @@ function crc32(bytes) {
 }
 
 // files: [{ name, bytes: Uint8Array }]
-export function zip(files) {
+// Date and time in the DOS format zip headers use. Left at zero, every file in
+// the zip shows up as made in 1979.
+function dosDateTime(d = new Date()) {
+  const time = (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2)
+  const date = ((Math.max(1980, d.getFullYear()) - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()
+  return { time, date }
+}
+
+export function zip(files, when = new Date()) {
+  const { time, date } = dosDateTime(when)
   const enc = new TextEncoder()
   const parts = []
   const central = []
@@ -101,11 +110,13 @@ export function zip(files) {
     const crc = crc32(f.bytes)
     const local = new DataView(new ArrayBuffer(30))
     local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true)
+    local.setUint16(10, time, true); local.setUint16(12, date, true)
     local.setUint32(14, crc, true); local.setUint32(18, f.bytes.length, true); local.setUint32(22, f.bytes.length, true)
     local.setUint16(26, name.length, true)
     parts.push(new Uint8Array(local.buffer), name, f.bytes)
     const cen = new DataView(new ArrayBuffer(46))
     cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, 20, true); cen.setUint16(6, 20, true)
+    cen.setUint16(12, time, true); cen.setUint16(14, date, true)
     cen.setUint32(16, crc, true); cen.setUint32(20, f.bytes.length, true); cen.setUint32(24, f.bytes.length, true)
     cen.setUint16(28, name.length, true); cen.setUint32(42, offset, true)
     central.push(new Uint8Array(cen.buffer), name)
