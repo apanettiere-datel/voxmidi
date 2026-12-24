@@ -8,9 +8,12 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --break-system-packages -r requirements.txt
+RUN pip install --break-system-packages basic-pitch==0.4.0 --no-deps && \
+    pip install --break-system-packages -r requirements.txt
 
 COPY app/ /app/
+RUN mkdir -p /app/data
+ENV VOXMIDI_DATA_DIR=/app/data
 
 EXPOSE 8080
 # Single worker: the job store (routers/jobs.py) is in-process memory, so a second

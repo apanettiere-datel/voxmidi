@@ -17,6 +17,7 @@ npm run dev
 ```bash
 cd backend
 python -m venv .venv && source .venv/bin/activate
+pip install basic-pitch==0.4.0 --no-deps
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8080
 ```
