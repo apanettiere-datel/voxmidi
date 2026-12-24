@@ -14,12 +14,13 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.js'],
     include: ['src/**/*.test.{js,jsx}'],
+    exclude: ['e2e/**', 'node_modules/**'],
   },
   server: {
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: process.env.VOXMIDI_API || 'http://localhost:8080',
         changeOrigin: true,
       },
     },

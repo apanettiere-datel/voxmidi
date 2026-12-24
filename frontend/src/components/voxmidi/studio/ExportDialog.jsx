@@ -91,8 +91,8 @@ export default function ExportDialog({ onClose }) {
   }
 
   return (
-    <div onClick={onClose} className="fixed inset-0 z-50 grid place-items-center p-6 bg-zinc-950/70 backdrop-blur-[2px]">
-      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="export-title" className="w-[520px] max-w-full max-h-[86vh] overflow-y-auto rounded-xl border border-line bg-panel shadow-xl p-6">
+    <div onClick={onClose} className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-zinc-950/70 backdrop-blur-[2px]">
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="export-title" className="w-full max-w-[520px] max-h-[86vh] overflow-y-auto rounded-xl border border-line bg-panel shadow-xl p-4 sm:p-6">
         <h2 id="export-title" className="text-lg font-semibold text-primary">Export</h2>
         <p className="mt-1.5 mb-4 text-sm text-muted">
           Your MIDI keeps its velocity and timing exactly as it plays here. Swing, humanize, rolls and flams are baked in, nothing is snapped back to the grid.
@@ -136,7 +136,7 @@ export default function ExportDialog({ onClose }) {
 
         {error && <p className="mt-3 text-sm text-[var(--danger-text)]">{error}</p>}
 
-        <div className="flex items-center gap-2.5 mt-5">
+        <div className="flex flex-wrap items-center gap-2.5 mt-5">
           <span className="font-mono tabular-nums text-xs text-faint">
             {busy || `${chosen.length + (history ? 1 : 0)} files · ${formatBytes(total)}`}
           </span>

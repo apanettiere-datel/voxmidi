@@ -89,7 +89,7 @@ frontend, rebuilds the containers and checks `/api/health`.
 Env files: copy `backend/.env.example` to `backend/.env` and `frontend/.env.example`
 to `frontend/.env`, then fill in the keys you want live.
 
-Tests: `cd backend && ./run_tests.sh` and `cd frontend && npm test`.
+Tests: `cd backend && ./run_tests.sh`, `cd frontend && npm test`, and the browser flows with `cd frontend && npx playwright install chromium && npm run e2e` (desktop, iPhone and Android sizes, stand-ins for every paid AI service).
 
 The Lightsail workflow (`.github/workflows/deploy.yml`) is kept but only runs by hand.
 

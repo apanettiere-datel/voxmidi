@@ -800,8 +800,8 @@ function ShortcutsDialog({ onClose }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   return (
-    <div className="fixed inset-0 z-40 grid place-items-center bg-black/60" onClick={onClose}>
-      <div className="w-[340px] rounded-xl border border-line bg-panel p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-3 bg-black/60" onClick={onClose}>
+      <div className="w-full max-w-[340px] rounded-xl border border-line bg-panel p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-display text-base font-semibold text-primary">Keyboard shortcuts</h2>
           <button type="button" onClick={onClose} className="rounded p-1 text-muted hover:text-primary"><XMarkIcon className="size-4" /></button>

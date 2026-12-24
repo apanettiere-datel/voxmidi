@@ -22,8 +22,8 @@ function LatencyDialog({ latency, onMeasure, onClose }) {
     setState(ms == null ? 'failed' : 'idle')
   }
   return (
-    <div onClick={onClose} className="fixed inset-0 z-[60] grid place-items-center p-6 bg-zinc-950/70 backdrop-blur-[2px]">
-      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" className="w-[440px] max-w-full rounded-xl border border-line bg-panel shadow-xl p-6">
+    <div onClick={onClose} className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6 bg-zinc-950/70 backdrop-blur-[2px]">
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" className="w-full max-w-[440px] rounded-xl border border-line bg-panel shadow-xl p-4 sm:p-6">
         <h2 className="text-lg font-semibold text-primary">Let's measure your delay</h2>
         <p className="mt-2 text-sm text-muted">
           Hold your mic near your speakers and turn them up. We'll play five clicks, time how long each takes to come back, then line your takes up by that much.

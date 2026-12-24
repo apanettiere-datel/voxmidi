@@ -23,3 +23,7 @@ backend/data/voxmidi-live.db
 backend/data/backups/
 backend/data/midi/
 backend/data/user_takes/
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/
