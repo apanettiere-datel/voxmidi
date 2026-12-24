@@ -22,7 +22,22 @@ import {
 } from '@/lib/studio/project'
 import { clearRange, copyRange, pasteInto, splitAt, trimClip, clipEnd, snapTo, newId } from '@/lib/studio/edit'
 
-const RH = 64        // track row height
+const RH = 72        // track row height (fits name, sound and mute/solo/volume rows)
+const HEAD_W = 248   // track-head column
+const HEAD_W_NARROW = 150 // on phones, so the timeline keeps most of the width
+
+// True on phone-width screens
+function useNarrow(query = '(max-width: 639px)') {
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches)
+  useEffect(() => {
+    const m = window.matchMedia?.(query)
+    if (!m) return
+    const on = () => setNarrow(m.matches)
+    m.addEventListener?.('change', on)
+    return () => m.removeEventListener?.('change', on)
+  }, [query])
+  return narrow
+}
 const SECTIONS_H = 52
 const BARS_H = 18
 const SNAPS = [['Bar', 4], ['Beat', 1], ['1/16', 0.25], ['Off', 0]]
@@ -50,7 +65,7 @@ function MidiClip({ track, notes, start, end, label, style }) {
 
 // ── Track head ─────────────────────────────────────────────────────────────────
 
-function TrackHead({ track, selected, onSelect, onRegen, onDelete, onInspect, busy }) {
+function TrackHead({ track, selected, onSelect, onRegen, onDelete, onInspect, busy, compact }) {
   const { setProject } = useStudio()
   const [renaming, setRenaming] = useState(false)
   const set = (patch) => setProject((p) => updateTrack(p, track.id, patch), { undoable: false })
@@ -69,7 +84,7 @@ function TrackHead({ track, selected, onSelect, onRegen, onDelete, onInspect, bu
   }
 
   return (
-    <div onClick={onSelect} className={clsx('group relative flex flex-col justify-center gap-1.5 pl-3.5 pr-3 border-b border-line/60 cursor-pointer', selected && 'bg-sunken')} style={{ height: RH }}>
+    <div onClick={onSelect} className={clsx('group relative flex flex-col justify-center gap-1 border-b border-line/60 cursor-pointer', compact ? 'pl-2.5 pr-1.5' : 'pl-3.5 pr-3', selected && 'bg-sunken')} style={{ height: RH }}>
       <span className="absolute left-0 top-0 bottom-0 w-[3px]" style={{ background: color, opacity: selected ? 1 : 0.55 }} />
       <div className="flex items-center gap-2 min-w-0">
         {renaming ? (
@@ -85,7 +100,7 @@ function TrackHead({ track, selected, onSelect, onRegen, onDelete, onInspect, bu
         ) : (
           <span onDoubleClick={(e) => { e.stopPropagation(); setRenaming(true) }} title="Double-click to rename" className="text-sm font-medium text-primary truncate">{track.name}</span>
         )}
-        {isAiTrack(track)
+        {compact ? null : isAiTrack(track)
           ? <span className="shrink-0 inline-flex items-center gap-0.5 rounded-md bg-indigo-500/15 px-1.5 text-xs font-medium text-indigo-400"><SparklesIcon className="size-3" />AI</span>
           : track.kind === 'audio' ? <span className="shrink-0 rounded-md bg-emerald-500/15 px-1.5 text-xs font-medium text-emerald-400">audio</span>
           : <span className="shrink-0 rounded-md bg-white/5 px-1.5 text-xs font-medium text-faint">MIDI</span>}
@@ -123,7 +138,7 @@ function TrackHead({ track, selected, onSelect, onRegen, onDelete, onInspect, bu
         <div onPointerDown={volDrag} title="Volume" className="flex-1 h-1.5 rounded-full bg-raised cursor-ew-resize overflow-hidden touch-none">
           <div className="h-full rounded-full" style={{ width: `${track.vol}%`, background: color }} />
         </div>
-        <span className="font-mono tabular-nums text-[10px] text-faint min-w-[26px] text-right">{track.vol}</span>
+        {!compact && <span className="font-mono tabular-nums text-[10px] text-faint min-w-[26px] text-right">{track.vol}</span>}
       </div>
     </div>
   )
@@ -133,6 +148,8 @@ function TrackHead({ track, selected, onSelect, onRegen, onDelete, onInspect, bu
 
 function SongTimeline() {
   const navigate = useNavigate()
+  const narrow = useNarrow()
+  const headW = narrow ? HEAD_W_NARROW : HEAD_W
   const {
     project, setProject, selTrack, setSelTrack, selSection, setSelSection, loopOn, playing, play, stop,
     rewrite, takes, addTake, toast, cursor, setCursor, clipboard, setClipboard,
@@ -533,14 +550,14 @@ function SongTimeline() {
     const el = scroller.current
     if (!el) return
     const fit = () => {
-      const avail = el.clientWidth - 248 - 6 // minus the track-head column
+      const avail = el.clientWidth - headW - 6 // minus the track-head column
       if (avail > 80) setBW(Math.max(20, Math.min(110, Math.floor(avail / Math.max(1, bars)))))
     }
     fit()
     const ro = new ResizeObserver(fit)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [userZoomed, bars])
+  }, [userZoomed, bars, headW])
 
   const loop = loopOn ? ranges[selSection] : null
   const tg = target()
@@ -550,12 +567,12 @@ function SongTimeline() {
     <div className="flex-1 min-h-0 flex flex-col">
       {/* Edit toolbar */}
       <div className="flex-none flex flex-wrap items-center gap-x-1 gap-y-1 px-3 py-1.5 border-b border-line bg-panel">
-        <button type="button" className={tool} onClick={split} title="Split at the cursor (S)"><ScissorsIcon className="size-3.5" />Split</button>
-        <button type="button" className={tool} onClick={cut} disabled={!tg} title="Cut (Ctrl+X)"><ScissorsIcon className="size-3.5 rotate-90" />Cut</button>
-        <button type="button" className={tool} onClick={() => copy()} disabled={!tg} title="Copy (Ctrl+C)"><ClipboardDocumentIcon className="size-3.5" />Copy</button>
-        <button type="button" className={tool} onClick={() => paste()} disabled={!clipboard} title="Paste at the cursor (Ctrl+V)"><ClipboardIcon className="size-3.5" />Paste</button>
-        <button type="button" className={tool} onClick={duplicate} disabled={!tg} title="Duplicate right after (Ctrl+D)"><DocumentDuplicateIcon className="size-3.5" />Duplicate</button>
-        <button type="button" className={tool} onClick={() => del()} disabled={!tg} title="Delete (Del)"><TrashIcon className="size-3.5" />Delete</button>
+        <button type="button" className={tool} onClick={split} title="Split at the cursor (S)"><ScissorsIcon className="size-3.5" /><span className="max-sm:sr-only">Split</span></button>
+        <button type="button" className={tool} onClick={cut} disabled={!tg} title="Cut (Ctrl+X)"><ScissorsIcon className="size-3.5 rotate-90" /><span className="max-sm:sr-only">Cut</span></button>
+        <button type="button" className={tool} onClick={() => copy()} disabled={!tg} title="Copy (Ctrl+C)"><ClipboardDocumentIcon className="size-3.5" /><span className="max-sm:sr-only">Copy</span></button>
+        <button type="button" className={tool} onClick={() => paste()} disabled={!clipboard} title="Paste at the cursor (Ctrl+V)"><ClipboardIcon className="size-3.5" /><span className="max-sm:sr-only">Paste</span></button>
+        <button type="button" className={tool} onClick={duplicate} disabled={!tg} title="Duplicate right after (Ctrl+D)"><DocumentDuplicateIcon className="size-3.5" /><span className="max-sm:sr-only">Duplicate</span></button>
+        <button type="button" className={tool} onClick={() => del()} disabled={!tg} title="Delete (Del)"><TrashIcon className="size-3.5" /><span className="max-sm:sr-only">Delete</span></button>
         <span className="mx-1 h-4 w-px bg-line" />
         <button type="button" className={tool} onClick={() => fileInput.current.click()} title="Import an audio file at the cursor, or drop one on a lane"><ArrowUpTrayIcon className="size-3.5" />Import audio</button>
         <input ref={fileInput} type="file" accept="audio/*" className="hidden" onChange={(e) => { e.target.files.length && importFiles(e.target.files); e.target.value = '' }} />
@@ -583,7 +600,7 @@ function SongTimeline() {
           <SparklesIcon className="size-3.5" />Make a song
         </button>
         <div className="flex-1" />
-        <span className="font-mono tabular-nums text-xs text-faint mr-2 whitespace-nowrap">
+        <span className="font-mono tabular-nums text-xs text-faint mr-2 whitespace-nowrap max-sm:hidden">
           {sel && sel.end > sel.start ? `${fmtPos(sel.start)} to ${fmtPos(sel.end)} · ${sel.tracks.length} track${sel.tracks.length > 1 ? 's' : ''}` : `Cursor ${fmtPos(cursor)}`}
         </span>
         {sel && <button type="button" className={tool} onClick={() => setSel(null)} title="Clear selection (Esc)"><XMarkIcon className="size-3.5" /></button>}
@@ -602,7 +619,7 @@ function SongTimeline() {
         <div className="flex min-w-min">
 
           {/* Track heads */}
-          <div className="flex-none w-[248px] sticky left-0 z-10 bg-sidebar border-r border-line">
+          <div className="flex-none sticky left-0 z-10 bg-sidebar border-r border-line" style={{ width: headW }}>
             <div className="sticky top-0 z-10 flex items-center gap-1.5 px-3 border-b border-line bg-panel" style={{ height: SECTIONS_H + BARS_H }}>
               <span className="text-xs text-faint">Song plan</span>
               <button type="button" onClick={addBridge} title="Add an 8-bar bridge at the end" className="ml-auto rounded-md px-1.5 py-0.5 text-muted hover:text-primary hover:bg-sunken">
@@ -610,7 +627,7 @@ function SongTimeline() {
               </button>
             </div>
             {project.tracks.map((t) => (
-              <TrackHead key={t.id} track={t} selected={t.id === selTrack} busy={busy[t.id]} onSelect={() => setSelTrack(t.id)} onRegen={() => regenTrack(t)} onDelete={() => deleteTrack(t)} onInspect={() => setInspect((v) => (v === t.id ? null : t.id))} />
+              <TrackHead key={t.id} track={t} selected={t.id === selTrack} busy={busy[t.id]} onSelect={() => setSelTrack(t.id)} onRegen={() => regenTrack(t)} onDelete={() => deleteTrack(t)} onInspect={() => setInspect((v) => (v === t.id ? null : t.id))} compact={narrow} />
             ))}
           </div>
 

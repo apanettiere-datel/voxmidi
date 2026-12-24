@@ -131,7 +131,10 @@ export default function AudioRecorder({ onRecordingComplete, label = 'Record you
       <div className="flex items-center justify-center gap-4">
         {!isRecording ? (
           <button
+            type="button"
             onClick={startRecording}
+            aria-label="Start recording"
+            title="Start recording"
             className="flex h-14 w-14 items-center justify-center rounded-full bg-red-600 text-white shadow-lg transition hover:bg-red-700 active:scale-95"
           >
             <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 24 24">
@@ -140,7 +143,10 @@ export default function AudioRecorder({ onRecordingComplete, label = 'Record you
           </button>
         ) : (
           <button
+            type="button"
             onClick={stopRecording}
+            aria-label="Stop recording"
+            title="Stop recording"
             className="flex h-14 w-14 items-center justify-center rounded-full bg-red-600 text-white shadow-lg transition hover:bg-red-700 active:scale-95"
           >
             <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">

@@ -93,12 +93,30 @@ function RollEditor() {
   function addNote(e) {
     if (e.button !== 0) return
     const r = e.currentTarget.getBoundingClientRect()
-    const t = start + Math.max(0, q((e.clientX - r.left) / PPB - 0.125, 0.25))
-    const p = hi - Math.floor((e.clientY - r.top) / ROW)
-    const note = { p, t, d: 0.5, v: 90 }
-    setNotes((ns) => [...ns, note], { what: `Added a ${track.name.toLowerCase()} note` })
-    setSel(track.notes.length)
-    engine.audition(track, note)
+    const place = (x, y) => {
+      const t = start + Math.max(0, q((x - r.left) / PPB - 0.125, 0.25))
+      const p = hi - Math.floor((y - r.top) / ROW)
+      const note = { p, t, d: 0.5, v: 90 }
+      setNotes((ns) => [...ns, note], { what: `Added a ${track.name.toLowerCase()} note` })
+      setSel(track.notes.length)
+      engine.audition(track, note)
+    }
+    if (e.pointerType !== 'touch') { place(e.clientX, e.clientY); return }
+    // On a touch screen a finger that moves is scrolling the roll: only a
+    // short tap that stays put adds a note.
+    const x0 = e.clientX, y0 = e.clientY, t0 = performance.now()
+    let moved = false
+    const move = (ev) => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) moved = true }
+    const done = (ev) => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', done)
+      window.removeEventListener('pointercancel', cancel)
+      if (!moved && performance.now() - t0 < 600) place(x0, y0)
+    }
+    const cancel = () => { moved = true; done() }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', done)
+    window.addEventListener('pointercancel', cancel)
   }
 
   function moveNote(e, idx) {

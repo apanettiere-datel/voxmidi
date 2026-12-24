@@ -18,7 +18,7 @@ export default function ProjectMenu() {
     if (!open) return
     // Fixed positioning so the transport bar's horizontal scroll can't clip the menu.
     const r = btnRef.current?.getBoundingClientRect()
-    if (r) setPos({ top: r.bottom + 6, left: r.left })
+    if (r) setPos({ top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - 264)) }) // stay on screen
     const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
     window.addEventListener('pointerdown', close)
     listSongs().then(setSongs).catch(() => setSongs([]))
@@ -50,7 +50,7 @@ export default function ProjectMenu() {
   return (
     <div ref={ref}>
       <button ref={btnRef} type="button" onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1 font-display text-sm font-semibold text-primary hover:text-accent-text transition max-w-[16rem]">
+        className="flex items-center gap-1 font-display text-sm font-semibold text-primary hover:text-accent-text transition max-w-[9rem] sm:max-w-[16rem]">
         <span className="truncate">{project.name || 'Untitled song'}</span>
         <ChevronDownIcon className="size-4 shrink-0 text-muted" />
       </button>

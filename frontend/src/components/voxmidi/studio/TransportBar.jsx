@@ -47,7 +47,9 @@ export default function TransportBar({ onExport, onToggleAsk, askOpen }) {
   ]
 
   return (
-    <div className="flex-none flex items-center gap-4 px-4 py-2.5 border-b border-line bg-panel overflow-x-auto">
+    // Wraps onto a second row on narrow screens instead of scrolling sideways,
+    // so Export, Ask, Undo and the project menu are always reachable.
+    <div className="flex-none flex flex-wrap items-center gap-x-3 gap-y-2 xl:gap-x-4 px-3 sm:px-4 py-2 sm:py-2.5 border-b border-line bg-panel">
       <div className="flex items-center gap-2.5">
         <Link to="/describe" title="Leave the studio" className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-strong shrink-0 hover:opacity-85 transition">
           <MusicalNoteIcon className="h-5 w-5 text-white" />
@@ -61,7 +63,7 @@ export default function TransportBar({ onExport, onToggleAsk, askOpen }) {
             </Link>
           ))}
         </div>
-        <div className="max-lg:hidden"><ProjectMenu /></div>
+        <ProjectMenu />
       </div>
 
       <div className="flex items-center gap-1.5">
@@ -99,14 +101,14 @@ export default function TransportBar({ onExport, onToggleAsk, askOpen }) {
         </button>
       </div>
 
-      <div className="flex items-baseline gap-2.5 px-3 py-1.5 rounded-lg bg-canvas border border-line shadow-[inset_0_1px_4px_rgb(0_0_0/0.45)]">
-        <span ref={readout} className="font-mono tabular-nums text-lg font-medium text-primary tracking-wide min-w-[76px]">001.1.00</span>
-        <span className="font-mono text-xs text-faint">bar.beat</span>
+      <div className="flex items-baseline gap-2.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-canvas border border-line shadow-[inset_0_1px_4px_rgb(0_0_0/0.45)]">
+        <span ref={readout} className="font-mono tabular-nums text-base sm:text-lg font-medium text-primary tracking-wide min-w-[68px] sm:min-w-[76px]">001.1.00</span>
+        <span className="font-mono text-xs text-faint max-2xl:hidden">bar.beat</span>
       </div>
 
-      <div className="flex items-center gap-3.5">
+      <div className="flex items-center gap-3.5 max-xl:hidden">
         {stats.map(([k, v]) => (
-          <div key={k} className="flex flex-col">
+          <div key={k} className={clsx('flex flex-col', k === 'Time' && 'max-2xl:hidden')}>
             <span className="text-xs text-faint">{k}</span>
             <span className="font-mono tabular-nums text-sm font-medium text-body whitespace-nowrap">{v}</span>
           </div>
@@ -124,7 +126,9 @@ export default function TransportBar({ onExport, onToggleAsk, askOpen }) {
 
       <div className="flex-1" />
       <span
-        className={clsx('rounded-md bg-accent-surface px-2 py-0.5 text-xs font-medium text-accent-text whitespace-nowrap transition-opacity', toastMsg ? 'opacity-100' : 'opacity-0')}
+        className={clsx('rounded-md bg-accent-surface px-2 py-0.5 text-xs font-medium text-accent-text whitespace-nowrap transition-opacity pointer-events-none',
+          'max-md:fixed max-md:bottom-4 max-md:left-1/2 max-md:-translate-x-1/2 max-md:z-50 max-md:px-3 max-md:py-1.5 max-md:shadow-lg max-md:whitespace-normal max-md:max-w-[90vw] max-md:text-center',
+          toastMsg ? 'opacity-100' : 'opacity-0')}
         aria-live="polite"
       >
         {toastMsg || ' '}
@@ -137,7 +141,7 @@ export default function TransportBar({ onExport, onToggleAsk, askOpen }) {
           className={clsx('inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition', askOpen ? 'bg-accent-surface text-accent-text' : 'text-muted hover:bg-sunken')}
         >
           <SparklesIcon className="size-4" />
-          Ask
+          <span className="max-sm:sr-only">Ask</span>
         </button>
       )}
       <button
@@ -146,7 +150,7 @@ export default function TransportBar({ onExport, onToggleAsk, askOpen }) {
         className="inline-flex items-center gap-1.5 rounded-lg bg-success hover:bg-emerald-500 px-3 py-1.5 text-sm font-semibold text-white shadow-sm transition"
       >
         <ArrowDownTrayIcon className="size-4" />
-        Export
+        <span className="max-sm:sr-only">Export</span>
       </button>
     </div>
   )

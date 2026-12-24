@@ -302,7 +302,7 @@ export default function GeneratePage() {
                   value={lyricsTheme}
                   onChange={(e) => setLyricsTheme(e.target.value)}
                   placeholder="e.g., chasing dreams, a rainy night in Tokyo, falling out of love"
-                  className="flex-1 rounded-lg border border-line-strong bg-raised px-3 py-2 text-sm text-primary placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="flex-1 min-w-0 rounded-lg border border-line-strong bg-raised px-3 py-2 text-sm text-primary placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
                 <button
                   onClick={handleGenerateLyrics}

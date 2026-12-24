@@ -304,7 +304,7 @@ export default function LibraryPage() {
             {filter === 'favorites' ? 'No favorites yet. Star a generation to save it here.' : 'No generations yet.'}
           </p>
           <Link to="/" className="mt-4 inline-block text-sm text-accent-text hover:underline">
-            Go to Create →
+            Make something →
           </Link>
         </div>
       ) : (
