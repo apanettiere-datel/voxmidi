@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react'
+import PreviewPlayer from '@/components/voxmidi/PreviewPlayer'
 import { transcribeAudio, downloadMidiClientSide, workshopGenerate, workshopReference, enhancePrompt, getSettings } from '@/lib/api'
 import { useAuthFetch } from '@/lib/authFetch'
 import AudioRecorder from '@/components/voxmidi/AudioRecorder'
@@ -65,6 +66,8 @@ function MidiResult({ result, label }) {
           ))}
         </div>
       )}
+
+      <PreviewPlayer src={result.preview_url} />
 
       <div className="flex flex-wrap gap-2">
         {result.midi_url && (

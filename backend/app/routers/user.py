@@ -97,6 +97,7 @@ def _generation_to_dict(g: Generation, include_tracks: bool = False) -> dict:
         "duration": g.duration,
         "time_signature": g.time_signature or "4/4",
         "midi_url": midi_url,
+        "preview_url": f"/api/preview/{g.id}" if midi_url else None,
         "audio_url": audio_url,
         "vocal_audio_url": vocal_url,
         "stems": stem_audio_urls,

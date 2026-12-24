@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import PreviewPlayer from '@/components/voxmidi/PreviewPlayer'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuthFetch } from '@/lib/authFetch'
 import { useJobs } from '@/lib/JobsContext'
@@ -337,6 +338,13 @@ export default function LibraryPage() {
                 <p className="text-xs text-faint mb-3">
                   {new Date(entry.date).toLocaleDateString()} · {Math.round(entry.duration || 0)}s
                 </p>
+
+                {/* Listen: the real audio when there is some, else the MIDI played back */}
+                <div className="mb-3">
+                  {entry.audio_url
+                    ? <audio controls preload="none" src={entry.audio_url} className="h-8 w-full max-w-sm" aria-label="Listen" />
+                    : <PreviewPlayer src={entry.preview_url} />}
+                </div>
 
                 {/* Action buttons */}
                 <div className="flex items-center gap-1 sm:gap-1.5">
