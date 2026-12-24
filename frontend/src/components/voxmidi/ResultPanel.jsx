@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import OpenInStudioButton from '@/components/voxmidi/OpenInStudioButton'
 import { useNavigate } from 'react-router-dom'
 import { useAuthFetch } from '@/lib/authFetch'
 import { separateStems, getJobStatus } from '@/lib/api'
@@ -511,6 +512,7 @@ export default function ResultPanel({ result, onShare }) {
 
       {/* Download buttons */}
       <div className="flex flex-wrap gap-3">
+        <OpenInStudioButton midiUrl={result.midi_url} tempo={result.tempo} keyName={result.key} name={result.genre ? `${result.genre} song` : 'Generated song'} prompt={result.prompt} />
         {result.midi_url ? (
           <a
             href={result.midi_url}

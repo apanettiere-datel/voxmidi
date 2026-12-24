@@ -377,6 +377,15 @@ export function StudioProvider({ children }) {
     if (!res.ok) throw new Error(await readError(res))
   }, [authFetch])
 
+  // Open a project built elsewhere (an imported MIDI file) in the studio
+  const importProject = useCallback((p) => {
+    engine.stop()
+    setProject(p, { undoable: false })
+    setSelSection(0)
+    setAskLog([])
+    return p
+  }, [setProject])
+
   const newSong = useCallback(() => {
     engine.stop()
     const p = blankProject({})
@@ -395,10 +404,10 @@ export function StudioProvider({ children }) {
     askLog, setAskLog,
     toast, toastMsg,
     compose, openProject, regenerate, rewrite, analyzeRiff,
-    saveSong, loadSong, listSongs, deleteSong, newSong,
+    saveSong, loadSong, listSongs, deleteSong, newSong, importProject,
   }), [project, setProject, undo, redo, usage, refreshUsage, selTrack, selSection, playing, play, stop, togglePlay,
     loopOn, metro, cursor, setCursor, clipboard, takes, addTake, latency, setLatency, askLog, toast, toastMsg, compose, openProject, regenerate, rewrite, analyzeRiff,
-    saveSong, loadSong, listSongs, deleteSong, newSong])
+    saveSong, loadSong, listSongs, deleteSong, newSong, importProject])
 
   return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>
 }

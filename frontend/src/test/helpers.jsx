@@ -25,7 +25,7 @@ export function installFetch(overrides = {}) {
     if (overrides[key]) return overrides[key](init)
     if (path === '/api/usage') return json(USAGE)
     if (key === 'POST /api/studio/compose') return json({ ...compose, usage: { ...USAGE, used: 1, remaining: 49 } })
-    if (key === 'GET /api/studio/projects') return json([])
+    if (key === 'GET /api/studio/projects') return json({ projects: [] })
     if (key === 'POST /api/studio/projects') return json({ id: 'p1', name: 'Test song', updated_at: new Date().toISOString() })
     if (path.startsWith('/api/studio/projects/')) return json({ id: 'p1' })
     if (path === '/api/library' || path === '/api/presets') return json([])

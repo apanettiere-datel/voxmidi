@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react'
+import OpenInStudioButton from '@/components/voxmidi/OpenInStudioButton'
 import { useAuthFetch } from '@/lib/authFetch'
 import AudioRecorder from '@/components/voxmidi/AudioRecorder'
 import DrumGrid from '@/components/voxmidi/DrumGrid'
@@ -517,6 +518,7 @@ export default function DrumGridPage() {
                     Download MIDI
                   </a>
                 )}
+                <OpenInStudioButton midiUrl={renderResult.midi_url} tempo={tempo} name="Beatbox drums" />
               </div>
             )}
 

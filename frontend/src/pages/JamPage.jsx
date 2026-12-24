@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import OpenInStudioButton from '@/components/voxmidi/OpenInStudioButton'
 import { useAuthFetch } from '@/lib/authFetch'
 import { useJobs } from '@/lib/JobsContext'
 import AudioRecorder from '@/components/voxmidi/AudioRecorder'
@@ -196,6 +197,7 @@ function JamResult({ result }) {
                 Download MIDI
               </a>
             )}
+            <OpenInStudioButton midiUrl={midi_url} tempo={tempo} keyName={key} name="Jam" />
           </div>
         )}
       </div>

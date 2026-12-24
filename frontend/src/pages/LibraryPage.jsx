@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
+import StudioSongsList from '@/components/voxmidi/StudioSongsList'
+import OpenInStudioButton from '@/components/voxmidi/OpenInStudioButton'
 import PreviewPlayer from '@/components/voxmidi/PreviewPlayer'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuthFetch } from '@/lib/authFetch'
@@ -171,8 +173,10 @@ export default function LibraryPage() {
     <div className="space-y-6">
       <div>
         <Heading>Library</Heading>
-        <Text>Your past generations - audio, stems, and MIDI.</Text>
+        <Text>Your studio songs and past generations - audio, stems, and MIDI.</Text>
       </div>
+
+      <StudioSongsList />
 
       {/* Full result modal */}
       {(viewResult || viewLoading) && (
@@ -347,7 +351,7 @@ export default function LibraryPage() {
                 </div>
 
                 {/* Action buttons */}
-                <div className="flex items-center gap-1 sm:gap-1.5">
+                <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
                   {/* Compare checkbox */}
                   <button
                     onClick={() => toggleCompare(entry.id)}
@@ -408,6 +412,10 @@ export default function LibraryPage() {
                       <span className="sm:hidden">🎹</span>
                     </a>
                   )}
+
+                  {/* Studio */}
+                  <OpenInStudioButton midiUrl={entry.midi_url} tempo={entry.tempo} keyName={entry.key} name={entry.prompt?.slice(0, 40) || 'Library song'} prompt={entry.prompt} label="Studio"
+                    className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-accent-text border border-accent hover:bg-accent-surface transition inline-flex items-center gap-1" />
 
                   {/* MP3 */}
                   {entry.audio_url && (
