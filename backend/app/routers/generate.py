@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from pipelines.midi_generator import generate_from_prompt
 from pipelines.post_processor import post_process_midi
 from pipelines.midi_analyzer import analyze_midi
+from safepath import safe_name
 from database import DATA_DIR, get_db, SessionLocal, User, Generation, Preset
 from middleware.auth import get_current_user
 from .jobs import set_job, update_job, try_start, queue_position, cancel_job, get_job
@@ -251,7 +252,7 @@ def _run_generate(
             "audio_url": audio_url,
             "vocal_audio_url": None,
             "stems": {},
-            "preview_url": None,
+            "preview_url": f"/api/preview/{job_id}",
             "provider": provider_used,
             "genre": genre,
             "tempo": analysis.get("tempo") or tempo,
@@ -283,6 +284,7 @@ async def separate_stems_endpoint(
     current_user: User = Depends(get_current_user),
 ):
     """Trigger on-demand stem separation for a completed job (works for in-memory and library entries)."""
+    safe_name(job_id)
     sep_job_id = f"sep_{job_id}"
 
     existing = get_job(sep_job_id)
@@ -450,6 +452,7 @@ async def extend_generation(
     db: Session = Depends(get_db),
 ):
     """Extend a completed generation by continuing from the last 10 seconds."""
+    safe_name(job_id)
     if current_user.usage_count >= current_user.usage_limit:
         raise HTTPException(status_code=429, detail=f"Monthly limit of {current_user.usage_limit} reached")
 
@@ -563,6 +566,7 @@ async def concat_generations(
     current_user: User = Depends(get_current_user),
 ):
     """Concatenate original audio with its extension using ffmpeg."""
+    safe_name(job_id); safe_name(ext_job_id)
     import subprocess, tempfile
     orig_audio: Optional[Path] = None
     ext_audio: Optional[Path] = None

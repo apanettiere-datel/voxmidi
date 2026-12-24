@@ -85,6 +85,7 @@ async def workshop_generate(
         return {
             "job_id": job_id,
             "midi_url": f"/api/workshop/download/{job_id}/workshop_output.mid",
+            "preview_url": f"/api/preview/{job_id}",
             "tracks": tracks,
             "duration": float(pm.get_end_time()),
             "tempo": detected_tempo,
@@ -134,6 +135,7 @@ async def workshop_reference(
         return {
             "job_id": job_id,
             "midi_url": f"/api/workshop/download/{job_id}/reference_output.mid",
+            "preview_url": f"/api/preview/{job_id}",
             "tracks": tracks,
             "duration": float(pm.get_end_time()),
         }
@@ -146,7 +148,8 @@ async def workshop_reference(
 @router.get("/workshop/download/{job_id}/{filename}")
 async def workshop_download(job_id: str, filename: str):
     """Download a generated MIDI file."""
-    file_path = UPLOAD_DIR / f"workshop_{job_id}" / filename
+    from safepath import inside, safe_name
+    file_path = inside(UPLOAD_DIR, f"workshop_{safe_name(job_id)}", filename)
     if not file_path.exists():
         return JSONResponse(status_code=404, content={"detail": "File not found"})
     return FileResponse(

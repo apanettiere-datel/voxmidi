@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from pipelines.transcriber import transcribe_audio
 from pipelines.midi_analyzer import analyze_midi
 from database import DATA_DIR, get_db, User, Generation
+from safepath import safe_name, inside
 from middleware.auth import get_current_user
 
 router = APIRouter()
@@ -65,11 +66,12 @@ async def transcribe(
 @router.get("/download/{job_id}/{filename}")
 async def download_file(job_id: str, filename: str):
     """Download a generated file. Checks persistent store first, then /tmp."""
+    safe_name(job_id)
     if filename == "stems.zip":
         return await _stems_zip(job_id)
 
     for base in (MIDI_STORE, UPLOAD_DIR):
-        file_path = base / job_id / filename
+        file_path = inside(base, job_id, filename)
         if file_path.exists():
             if filename.endswith(".mp3"):
                 media_type = "audio/mpeg"

@@ -38,7 +38,8 @@ async def transform_style(
     job_dir = UPLOAD_DIR / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
 
-    source_dir = UPLOAD_DIR / req.source_job_id
+    from safepath import safe_name
+    source_dir = UPLOAD_DIR / safe_name(req.source_job_id)
     if not source_dir.exists():
         raise HTTPException(status_code=404, detail="Source job not found")
 
