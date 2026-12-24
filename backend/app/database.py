@@ -102,5 +102,14 @@ def get_db():
         db.close()
 
 
+class JobRecord(Base):
+    """Last known state of a background job, so a status poll survives a restart."""
+    __tablename__ = "jobs"
+    id = Column(String, primary_key=True)
+    status = Column(String, default="processing", index=True)
+    data = Column(Text, default="{}")
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
+
+
 def init_db():
     Base.metadata.create_all(bind=engine)

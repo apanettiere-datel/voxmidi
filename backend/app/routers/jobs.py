@@ -1,6 +1,13 @@
-"""Shared in-memory job state with concurrency queue."""
+"""Shared job state with a concurrency queue.
 
+Jobs live in memory for fast polling, and every status change is also written
+to the database, so after a restart a poll gets a clear answer instead of a
+404 that leaves the page waiting forever.
+"""
+
+import json
 import threading
+from datetime import datetime, timedelta, timezone
 from collections import deque
 from typing import Callable, Any
 
@@ -12,22 +19,88 @@ _running = 0
 _queue: deque = deque()  # (job_id, fn, args)
 
 
+TERMINAL = ("complete", "error", "cancelled")
+RESTART_MESSAGE = "The server restarted while this was running, so it stopped. Please try again."
+KEEP_DAYS = 7
+
+
+def _persist(job_id: str, data: dict) -> None:
+    try:
+        from database import SessionLocal, JobRecord
+        db = SessionLocal()
+        try:
+            db.merge(JobRecord(id=job_id, status=str(data.get("status", "processing")),
+                               data=json.dumps(data, default=str), updated_at=datetime.now(timezone.utc)))
+            db.commit()
+        finally:
+            db.close()
+    except Exception as e:  # never let bookkeeping break a job
+        print(f"[jobs] could not save job {job_id}: {e}")
+
+
 def set_job(job_id: str, data: dict) -> None:
     with _lock:
         _jobs[job_id] = dict(data)
+        snapshot = dict(_jobs[job_id])
+    _persist(job_id, snapshot)
 
 
 def update_job(job_id: str, data: dict) -> None:
     with _lock:
+        before = _jobs.get(job_id, {}).get("status")
         if job_id in _jobs:
             _jobs[job_id].update(data)
         else:
             _jobs[job_id] = dict(data)
+        snapshot = dict(_jobs[job_id])
+    # Progress ticks stay in memory; status changes, results and errors are saved
+    if snapshot.get("status") != before or "result" in data or "error" in data or "message" in data:
+        _persist(job_id, snapshot)
 
 
 def get_job(job_id: str) -> dict | None:
     with _lock:
-        return dict(_jobs[job_id]) if job_id in _jobs else None
+        if job_id in _jobs:
+            return dict(_jobs[job_id])
+    try:
+        from database import SessionLocal, JobRecord
+        db = SessionLocal()
+        try:
+            row = db.query(JobRecord).filter(JobRecord.id == job_id).first()
+        finally:
+            db.close()
+    except Exception:
+        return None
+    if not row:
+        return None
+    data = json.loads(row.data or "{}")
+    with _lock:
+        _jobs.setdefault(job_id, data)
+    return dict(data)
+
+
+def recover_jobs() -> int:
+    """At startup: jobs that were running when the server stopped become errors,
+    and records older than a week are dropped. Returns how many were marked."""
+    try:
+        from database import SessionLocal, JobRecord
+        db = SessionLocal()
+        try:
+            cutoff = datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)
+            db.query(JobRecord).filter(JobRecord.updated_at < cutoff).delete()
+            marked = 0
+            for row in db.query(JobRecord).filter(~JobRecord.status.in_(TERMINAL)).all():
+                data = json.loads(row.data or "{}")
+                data.update({"status": "error", "message": RESTART_MESSAGE, "error": RESTART_MESSAGE})
+                row.status, row.data = "error", json.dumps(data, default=str)
+                marked += 1
+            db.commit()
+            return marked
+        finally:
+            db.close()
+    except Exception as e:
+        print(f"[jobs] recovery skipped: {e}")
+        return 0
 
 
 def queue_position(job_id: str) -> int:
@@ -83,7 +156,9 @@ def cancel_job(job_id: str) -> bool:
         _queue.clear()
         _queue.extend(new_queue)
         _jobs[job_id]["status"] = "cancelled"
-        return True
+        snapshot = dict(_jobs[job_id])
+    _persist(job_id, snapshot)
+    return True
 
 
 def _on_job_done() -> None:

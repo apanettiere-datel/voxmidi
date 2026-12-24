@@ -44,6 +44,10 @@ app.add_middleware(
 @app.on_event("startup")
 async def startup():
     init_db()
+    from routers.jobs import recover_jobs
+    n = recover_jobs()
+    if n:
+        print(f"[startup] marked {n} interrupted job(s) as stopped by the restart")
 
 app.include_router(transcribe.router, prefix="/api")
 app.include_router(generate.router, prefix="/api")

@@ -68,6 +68,7 @@ export function JobsProvider({ children }) {
   }, [authFetch])
 
   // Poll active jobs every 3 s
+  const missRef = useRef({})
   const jobsRef = useRef(jobs)
   jobsRef.current = jobs
 
@@ -81,7 +82,20 @@ export function JobsProvider({ children }) {
       for (const job of active) {
         try {
           const s = await getJobStatus(job.jobId, authFetch)
-          if (!s) continue
+          if (!s) {
+            // The server no longer knows this job. After a few tries, stop
+            // waiting and say so instead of spinning forever.
+            const misses = (missRef.current[job.jobId] || 0) + 1
+            missRef.current[job.jobId] = misses
+            if (misses >= 3) {
+              setJobs(prev => !prev[job.jobId] ? prev : {
+                ...prev,
+                [job.jobId]: { ...prev[job.jobId], status: 'error', error: 'The server lost track of this job, likely after a restart. Please try again.' },
+              })
+            }
+            continue
+          }
+          delete missRef.current[job.jobId]
           setJobs(prev => {
             if (!prev[job.jobId]) return prev
             return {
@@ -91,7 +105,7 @@ export function JobsProvider({ children }) {
                 status:   s.status,
                 progress: s.progress ?? prev[job.jobId].progress,
                 result:   s.result   || prev[job.jobId].result,
-                error:    s.message  || null,
+                error:    s.message  || s.error || null,
               },
             }
           })
