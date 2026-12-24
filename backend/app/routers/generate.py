@@ -11,13 +11,13 @@ from sqlalchemy.orm import Session
 from pipelines.midi_generator import generate_from_prompt
 from pipelines.post_processor import post_process_midi
 from pipelines.midi_analyzer import analyze_midi
-from database import get_db, SessionLocal, User, Generation, Preset
+from database import DATA_DIR, get_db, SessionLocal, User, Generation, Preset
 from middleware.auth import get_current_user
 from .jobs import set_job, update_job, try_start, queue_position, cancel_job, get_job
 
 router = APIRouter()
 UPLOAD_DIR = Path("/tmp/voxmidi")
-MIDI_STORE = Path("/app/data/midi")
+MIDI_STORE = DATA_DIR / "midi"
 
 
 @router.post("/generate")

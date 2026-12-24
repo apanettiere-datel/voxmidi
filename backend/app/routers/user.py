@@ -7,12 +7,12 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from database import get_db, User, Generation
+from database import DATA_DIR, get_db, User, Generation
 from middleware.auth import get_current_user
 
 router = APIRouter()
 
-MIDI_STORE = Path("/app/data/midi")
+MIDI_STORE = DATA_DIR / "midi"
 UPLOAD_DIR = Path("/tmp/voxmidi")
 
 AUDIO_NAMES = ("musicgen_audio.mp3", "minimax_audio.mp3", "full_mix.mp3", "full_mix.wav")

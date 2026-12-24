@@ -11,13 +11,13 @@ from pipelines.audio_download import download_audio
 from pipelines.separator import separate_stems
 from pipelines.transcriber import transcribe_audio
 from pipelines.midi_analyzer import analyze_midi
-from database import get_db, SessionLocal, User, Generation
+from database import DATA_DIR, get_db, SessionLocal, User, Generation
 from middleware.auth import get_current_user
 from .jobs import set_job, update_job, try_start, queue_position
 
 router = APIRouter()
 UPLOAD_DIR = Path("/tmp/voxmidi")
-MIDI_STORE = Path("/app/data/midi")
+MIDI_STORE = DATA_DIR / "midi"
 STEM_PROGRAMS = {"vocals": 0, "bass": 33, "drums": 0, "other": 4, "guitar": 25, "piano": 0}
 REPLICATE_DEMUCS_COST = 0.02
 

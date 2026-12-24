@@ -8,12 +8,12 @@ from sqlalchemy.orm import Session
 
 from pipelines.transcriber import transcribe_audio
 from pipelines.midi_analyzer import analyze_midi
-from database import get_db, User, Generation
+from database import DATA_DIR, get_db, User, Generation
 from middleware.auth import get_current_user
 
 router = APIRouter()
 UPLOAD_DIR = Path("/tmp/voxmidi")
-MIDI_STORE = Path("/app/data/midi")
+MIDI_STORE = DATA_DIR / "midi"
 
 
 @router.post("/transcribe")

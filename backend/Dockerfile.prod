@@ -15,6 +15,7 @@ RUN pip install --no-cache-dir basic-pitch==0.4.0 --no-deps && \
 COPY app/ /app/
 
 RUN mkdir -p /app/data
+ENV VOXMIDI_DATA_DIR=/app/data
 
 EXPOSE 8080
 

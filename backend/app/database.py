@@ -1,5 +1,6 @@
 """SQLAlchemy database setup with User and Generation models."""
 
+import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -9,8 +10,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
-# Ensure data directory exists
-DATA_DIR = Path(__file__).parent.parent / "data"
+# One data directory for the database, saved MIDI and uploaded takes.
+# Local dev: backend/data. Docker images set VOXMIDI_DATA_DIR=/app/data, the
+# mounted volume, because there this file sits at /app/database.py and the
+# parent-of-parent default would be /data, which is lost on every rebuild.
+DATA_DIR = Path(os.environ.get("VOXMIDI_DATA_DIR") or (Path(__file__).parent.parent / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 DATABASE_URL = f"sqlite:///{DATA_DIR / 'voxmidi.db'}"
