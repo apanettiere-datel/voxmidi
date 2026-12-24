@@ -93,6 +93,25 @@ Tests: `cd backend && ./run_tests.sh`, `cd frontend && npm test`, and the browse
 
 The Lightsail workflow (`.github/workflows/deploy.yml`) is kept but only runs by hand.
 
+### Going live from fix/get-working
+
+`main` is an ancestor of `fix/get-working`, so the merge is a fast-forward with
+no conflicts. Before the first deploy, make sure the site can't spend your AI
+credits for strangers: turn on Clerk sign-in (`DEV_MODE=false` plus the Clerk
+keys) or put Cloudflare Access in front of voxmidi.com. The deploy script stops
+if `DEV_MODE=true` unless you pass `--behind-access`.
+
+```bash
+# on your computer
+git checkout main && git pull
+git merge --ff-only origin/fix/get-working
+git push origin main
+
+# on the home PC
+cd ~/code/voxmidi && git checkout main && git pull
+bash scripts/deploy-workstation.sh            # or: ... --behind-access
+```
+
 ## Deploy to Hetzner (old)
 
 ### One-time server setup

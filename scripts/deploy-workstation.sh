@@ -3,6 +3,11 @@
 # Cloudflare tunnel. Run from the repo root after `git pull`:
 #     bash scripts/deploy-workstation.sh
 #
+# It refuses to go live with DEV_MODE=true, because then anyone who opens the
+# site uses your AI keys with no sign-in. Turn on Clerk (DEV_MODE=false plus the
+# Clerk keys) or put Cloudflare Access in front of voxmidi.com first. If Access
+# is already in front, pass --behind-access to skip the check.
+#
 # What it does:
 #   1. Stops the backend and saves the database the old container held at
 #      /data/voxmidi.db (older images kept it there, and a rebuild wipes it).
@@ -24,6 +29,19 @@ TS="$(date +%Y%m%d-%H%M%S)"
 
 if [ ! -f backend/.env ]; then
   echo "backend/.env is missing. Copy backend/.env.example to backend/.env and fill in your keys." >&2
+  exit 1
+fi
+BEHIND_ACCESS=false
+for a in "$@"; do [ "$a" = "--behind-access" ] && BEHIND_ACCESS=true; done
+if grep -Eiq '^[[:space:]]*DEV_MODE[[:space:]]*=[[:space:]]*"?true' backend/.env && [ "$BEHIND_ACCESS" != true ]; then
+  cat >&2 <<'MSG'
+Stopped: backend/.env has DEV_MODE=true, so anyone who opens voxmidi.com could
+use your AI keys with no sign-in. Either:
+  - set DEV_MODE=false and fill CLERK_SECRET_KEY (and VITE_CLERK_PUBLISHABLE_KEY
+    in frontend/.env), or
+  - put Cloudflare Access in front of voxmidi.com, then run this again with
+    --behind-access
+MSG
   exit 1
 fi
 mkdir -p "$BACKUPS"
