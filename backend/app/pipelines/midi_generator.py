@@ -319,7 +319,7 @@ def _analyze_reference_audio(audio_path: str) -> Tuple[float, str, str]:
 
         # Tempo
         tempo_val, _ = librosa.beat.beat_track(y=y, sr=sr)
-        tempo_f = float(tempo_val)
+        tempo_f = float(np.atleast_1d(tempo_val)[0])  # librosa 0.11 returns an array
         if tempo_f < 60:
             tempo_f *= 2
         if tempo_f > 220:

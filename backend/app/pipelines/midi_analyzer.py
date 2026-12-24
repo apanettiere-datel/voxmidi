@@ -39,9 +39,9 @@ def analyze_midi(midi_path: str) -> Dict[str, Any]:
     ts = pm.time_signature_changes
     time_sig = f"{ts[0].numerator}/{ts[0].denominator}" if ts else "4/4"
 
-    # Key estimation
+    # Key estimation (PrettyMIDI has no key finder, so this always said Unknown)
     try:
-        key_est = pm.estimate_key()
+        key_est = estimate_key(pm)
     except Exception:
         key_est = "Unknown"
 
@@ -80,3 +80,36 @@ def analyze_midi(midi_path: str) -> Dict[str, Any]:
         "key": key_est,
         "tracks": tracks,
     }
+
+
+_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+# Krumhansl-Kessler key profiles
+_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
+_MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
+
+
+def estimate_key(pm) -> str:
+    """Best-matching major or minor key for the pitched notes, e.g. "Am" or "C"."""
+    hist = [0.0] * 12
+    for inst in pm.instruments:
+        if inst.is_drum:
+            continue
+        for n in inst.notes:
+            hist[n.pitch % 12] += max(0.05, n.end - n.start)
+    if sum(hist) == 0:
+        return "Unknown"
+
+    def corr(a, b):
+        ma, mb = sum(a) / 12, sum(b) / 12
+        num = sum((x - ma) * (y - mb) for x, y in zip(a, b))
+        den = (sum((x - ma) ** 2 for x in a) * sum((y - mb) ** 2 for y in b)) ** 0.5
+        return num / den if den else 0.0
+
+    best, name = -2.0, "Unknown"
+    for tonic in range(12):
+        rotated = hist[tonic:] + hist[:tonic]
+        for profile, suffix in ((_MAJOR, ""), (_MINOR, "m")):
+            c = corr(rotated, profile)
+            if c > best:
+                best, name = c, _NAMES[tonic] + suffix
+    return name

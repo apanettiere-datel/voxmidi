@@ -788,6 +788,10 @@ def reference_to_midi(
     for stem_name, stem_path in stems.items():
         if stem_name == "drums":
             continue
+        if str(stem_path).lower().endswith((".mid", ".midi")):
+            # The mock separator hands back MIDI, not audio: use it as is.
+            stem_midis[stem_name] = stem_path
+            continue
         try:
             midi_path = transcribe_audio(
                 stem_path,
@@ -799,7 +803,28 @@ def reference_to_midi(
         except Exception as e:
             print(f"[ref_to_midi] Failed to transcribe {stem_name}: {e}")
 
-    combined = pretty_midi.PrettyMIDI(initial_tempo=120)
+    if os.environ.get("SEPARATOR_PROVIDER", "mock") == "mock":
+        # Without a stem separator, the mock stems are placeholders. Transcribe
+        # the whole reference instead so the result is the user's real audio.
+        try:
+            stem_midis = {"other": transcribe_audio(audio_path, str(stems_dir), output_name="full_mix.mid")}
+        except Exception as e:
+            print(f"[ref_to_midi] Full-mix transcription failed, keeping mock stems: {e}")
+
+    # Detect the tempo first: PrettyMIDI only writes the tempo it was created with.
+    ref_tempo = 120.0
+    try:
+        import librosa
+        import numpy as np
+        y, sr = librosa.load(audio_path, sr=22050, mono=True, duration=60)
+        detected_tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
+        detected_tempo = float(np.atleast_1d(detected_tempo)[0])
+        if 60 <= detected_tempo <= 200:
+            ref_tempo = detected_tempo
+    except Exception as e:
+        print(f"[ref_to_midi] Tempo detection failed: {e}")
+
+    combined = pretty_midi.PrettyMIDI(initial_tempo=ref_tempo)
 
     REF_PROGRAMS = {
         "vocals": 52, "bass": 33, "other": 0, "guitar": 25, "piano": 0,
@@ -818,17 +843,6 @@ def reference_to_midi(
                 combined.instruments.append(new_inst)
         except Exception as e:
             print(f"[ref_to_midi] Error loading {stem_name} MIDI: {e}")
-
-    try:
-        import librosa
-        y, sr = librosa.load(audio_path, sr=22050, mono=True, duration=60)
-        detected_tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
-        if hasattr(detected_tempo, '__len__'):
-            detected_tempo = float(detected_tempo[0])
-        if 60 <= detected_tempo <= 200:
-            combined._initial_tempo = detected_tempo
-    except Exception as e:
-        print(f"[ref_to_midi] Tempo detection failed: {e}")
 
     output_path = job_path / "reference_output.mid"
     combined.write(str(output_path))
