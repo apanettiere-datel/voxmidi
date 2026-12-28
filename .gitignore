@@ -27,3 +27,4 @@ backend/data/user_takes/
 # Playwright output
 frontend/test-results/
 frontend/playwright-report/
+.DS_Store
