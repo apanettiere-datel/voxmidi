@@ -1,0 +1,17 @@
+# VoxMIDI's ACE-Step (Band and Cover) service on the home PC's GPU.
+# Fill in User, WorkingDirectory and ExecStart with how you start it today,
+# then: sudo cp voxmidi-acestep.service /etc/systemd/system/ && sudo systemctl enable --now voxmidi-acestep
+[Unit]
+Description=VoxMIDI acestep on the GPU
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=CHANGE_ME
+WorkingDirectory=/home/CHANGE_ME/path/to/acestep
+ExecStart=/home/CHANGE_ME/path/to/acestep/start.sh
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

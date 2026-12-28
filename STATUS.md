@@ -144,6 +144,25 @@ open http://127.0.0.1:8081
 8. **Rollback:** put the old A record back. Keep the Lightsail server until
    the PC has run well for a while, then stop it so it stops billing.
 
+### Keeping it running
+
+- **After a reboot:** `bash scripts/pc-autostart.sh` reports what still needs
+  setting up for the PC to bring VoxMIDI back by itself (systemd in WSL, Docker,
+  the tunnel as a service, ACE-Step and Demucs as services from
+  `scripts/systemd/`), and `--apply` makes the changes. On Windows, run
+  `scripts\windows\start-wsl-at-boot.ps1` once in an admin PowerShell.
+- **Backups:** every night at `BACKUP_HOUR_UTC` the database is copied to
+  `backend/data/backups` (and to R2 when the `BACKUP_S3_*` keys are set).
+  By hand: `docker compose -f docker-compose.workstation.yml exec backend python maintenance.py backup`.
+  To restore: `... python maintenance.py restore <file>` prints the steps.
+- **Alerts:** set `HEARTBEAT_URL` (healthchecks.io) to hear when the PC goes
+  quiet, the disk fills up or a backup is missed, and `SENTRY_DSN` for errors.
+  For an outside check of the site itself, point a free UptimeRobot monitor at
+  `https://voxmidi.com/api/health/deep`; with Cloudflare Access on, add a
+  Bypass policy for the path `/api/health*` so the monitor can reach it.
+- **Spend:** `PAID_AI_ENABLED=false` turns every paid AI feature off at once.
+  Daily caps are `DAILY_AI_UNITS_PER_USER` and `DAILY_AI_UNITS_TOTAL`.
+
 `backend/data/voxmidi.db` is still in git only because older setups mounted
 it as the live database. Once the PC runs on `backend/data/voxmidi-live.db`
 (the deploy script sets that up), it can be removed from git.

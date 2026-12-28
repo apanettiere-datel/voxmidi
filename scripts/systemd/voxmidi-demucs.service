@@ -1,0 +1,17 @@
+# VoxMIDI's Demucs (splitting takes) service on the home PC's GPU.
+# Fill in User, WorkingDirectory and ExecStart with how you start it today,
+# then: sudo cp voxmidi-demucs.service /etc/systemd/system/ && sudo systemctl enable --now voxmidi-demucs
+[Unit]
+Description=VoxMIDI demucs on the GPU
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=CHANGE_ME
+WorkingDirectory=/home/CHANGE_ME/path/to/demucs
+ExecStart=/home/CHANGE_ME/path/to/demucs/start.sh
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
