@@ -122,4 +122,8 @@ class PaidUse(Base):
 
 
 def init_db():
+    from sqlalchemy import inspect
+    import migrations
+    fresh = not inspect(engine).has_table("users")
     Base.metadata.create_all(bind=engine)
+    migrations.run(engine, Base.metadata, fresh=fresh)
