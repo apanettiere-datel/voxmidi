@@ -1,3 +1,4 @@
+import { fileName } from './audioFormat'
 const API_BASE = '/api'
 
 // ─── Core API calls ───────────────────────────────────────────────────────────
@@ -40,7 +41,7 @@ export async function separateStems(jobId, fetchFn = fetch) {
 
 export async function transcribeAudio(audioBlob, fetchFn = fetch) {
   const formData = new FormData()
-  formData.append('audio', audioBlob, 'recording.webm')
+  formData.append('audio', audioBlob, fileName(audioBlob, 'recording'))
   const res = await fetchFn(`${API_BASE}/transcribe`, { method: 'POST', body: formData })
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))
@@ -109,7 +110,7 @@ export async function workshopGenerate(prompt, genre, melodyBlob, fetchFn = fetc
   formData.append('prompt', prompt)
   if (genre) formData.append('genre', genre)
   if (resolution) formData.append('resolution', String(resolution))
-  if (melodyBlob) formData.append('melody_audio', melodyBlob, 'melody.webm')
+  if (melodyBlob) formData.append('melody_audio', melodyBlob, fileName(melodyBlob, 'melody'))
   const res = await fetchFn(`${API_BASE}/workshop/generate`, { method: 'POST', body: formData })
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))

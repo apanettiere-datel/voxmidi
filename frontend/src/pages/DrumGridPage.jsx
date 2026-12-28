@@ -4,6 +4,7 @@ import { useAuthFetch } from '@/lib/authFetch'
 import AudioRecorder from '@/components/voxmidi/AudioRecorder'
 import DrumGrid from '@/components/voxmidi/DrumGrid'
 import { Button } from '@/components/catalyst/button'
+import { fileName } from '@/lib/audioFormat'
 
 // Lane order matches render API expectation
 const ALL_LANES    = ['kick', 'snare', 'hat', 'clap', 'tom', 'shaker']
@@ -112,7 +113,7 @@ export default function DrumGridPage() {
     setAnalyzeError(null)
     try {
       const form = new FormData()
-      form.append('beatbox', beatboxBlob, 'beatbox.webm')
+      form.append('beatbox', beatboxBlob, fileName(beatboxBlob, 'beatbox'))
       const res = await authFetch('/api/drums/analyze', { method: 'POST', body: form })
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: res.statusText }))

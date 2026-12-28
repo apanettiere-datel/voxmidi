@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
+import { pickRecorderType } from '@/lib/audioFormat'
+import { micOn, micOff } from '@/lib/audioSession'
 
 export default function AudioRecorder({ onRecordingComplete, label = 'Record your voice' }) {
   const [isRecording, setIsRecording] = useState(false)
@@ -10,11 +12,14 @@ export default function AudioRecorder({ onRecordingComplete, label = 'Record you
   const canvasRef = useRef(null)
   const analyserRef = useRef(null)
   const animFrameRef = useRef(null)
+  const audioCtxRef = useRef(null)
+  const [error, setError] = useState(null)
 
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current)
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current)
+      audioCtxRef.current?.close().catch(() => {})
     }
   }, [])
 
@@ -53,13 +58,30 @@ export default function AudioRecorder({ onRecordingComplete, label = 'Record you
 
   async function startRecording() {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' })
+      setError(null)
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        setError("This browser can't record audio. Try Safari or Chrome, or upload a file instead.")
+        return
+      }
+      micOn()
+      let stream
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      } catch (e) {
+        micOff()
+        throw e
+      }
+      // iPhone Safari records MP4/AAC, Chrome and Firefox WebM: use what this one can
+      const type = pickRecorderType()
+      const mediaRecorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
       mediaRecorderRef.current = mediaRecorder
       chunksRef.current = []
 
       // Set up analyser for waveform visualization
-      const audioCtx = new AudioContext()
+      // One context per recorder, closed afterwards: iPhone allows only a few at once
+      audioCtxRef.current?.close().catch(() => {})
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)()
+      audioCtxRef.current = audioCtx
       const source = audioCtx.createMediaStreamSource(stream)
       const analyser = audioCtx.createAnalyser()
       analyser.fftSize = 2048
@@ -71,12 +93,15 @@ export default function AudioRecorder({ onRecordingComplete, label = 'Record you
       }
 
       mediaRecorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' })
+        const blob = new Blob(chunksRef.current, { type: mediaRecorder.mimeType || type || 'audio/webm' })
         const url = URL.createObjectURL(blob)
         setAudioUrl(url)
         onRecordingComplete(blob)
         stream.getTracks().forEach((t) => t.stop())
         if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current)
+        audioCtxRef.current?.close().catch(() => {})
+        audioCtxRef.current = null
+        micOff()
       }
 
       mediaRecorder.start(100)
@@ -90,7 +115,10 @@ export default function AudioRecorder({ onRecordingComplete, label = 'Record you
 
       drawWaveform(analyser)
     } catch (err) {
-      console.error('Mic access denied:', err)
+      console.warn('Recording did not start:', err)
+      setError(err?.name === 'NotAllowedError'
+        ? 'Microphone access is blocked. Allow it for this site in your browser settings, then try again.'
+        : "Recording couldn't start on this device. You can upload a file instead.")
     }
   }
 
@@ -171,6 +199,7 @@ export default function AudioRecorder({ onRecordingComplete, label = 'Record you
           <audio controls src={audioUrl} className="w-full max-w-md" />
         </div>
       )}
+      {error && <p role="alert" className="text-sm text-red-400 text-center">{error}</p>}
     </div>
   )
 }

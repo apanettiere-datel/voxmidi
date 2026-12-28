@@ -77,3 +77,25 @@ test('a Song Generator result opens in the studio, and the Library lists studio 
   await expect(page.locator('audio').first()).toBeAttached()
   expect(problems).toEqual([])
 })
+
+// iPhone Safari can't record WebM, only MP4/AAC. Make this browser behave the
+// same way and check that a recording still goes up, named .m4a, and works.
+test('a recording in MP4, as iPhone Safari makes, uploads and analyzes', async ({ page }) => {
+  const problems = watch(page)
+  await page.addInitScript(() => {
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder)
+    MediaRecorder.isTypeSupported = (t) => !/webm|ogg/.test(t) && real(t)
+    window.__uploads = []
+    const append = FormData.prototype.append
+    FormData.prototype.append = function (name, value, filename) {
+      if (value instanceof Blob) window.__uploads.push({ name, filename, type: value.type })
+      return append.apply(this, arguments)
+    }
+  })
+  await go(page, '/drums')
+  await recordFor(page, 3000)
+  await page.getByRole('button', { name: /Analyze beatbox/ }).click()
+  await expect.poll(() => page.evaluate(() => window.__uploads)).toEqual([expect.objectContaining({ name: 'beatbox', filename: 'beatbox.m4a', type: expect.stringMatching(/^audio\/mp4/) })])
+  await expect(page.getByText(/BPM · 1\/16 steps/)).toBeVisible({ timeout: 30_000 })
+  expect(problems).toEqual([])
+})

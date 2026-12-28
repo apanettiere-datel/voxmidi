@@ -5,6 +5,7 @@ import { useJobs } from '@/lib/JobsContext'
 import AudioRecorder from '@/components/voxmidi/AudioRecorder'
 import { Button } from '@/components/catalyst/button'
 import { StepLabel } from '@/components/voxmidi/studio/ui'
+import { fileName } from '@/lib/audioFormat'
 
 export const JAM_PARTS = [
   { id: 'drums',  label: 'Drums',          sub: 'Tight room kit, brushed hats' },
@@ -277,9 +278,9 @@ export default function JamPage() {
     try {
       const activeParts = [...parts]
       const formData = new FormData()
-      formData.append('riff', riffBlob, 'riff.webm')
+      formData.append('riff', riffBlob, fileName(riffBlob, 'riff'))
       if (beatboxBlob && showBeatbox) {
-        formData.append('beatbox', beatboxBlob, 'beatbox.webm')
+        formData.append('beatbox', beatboxBlob, fileName(beatboxBlob, 'beatbox'))
       }
       formData.append('parts', JSON.stringify(activeParts))
       if (stylePrompt.trim()) formData.append('style_prompt', stylePrompt.trim())

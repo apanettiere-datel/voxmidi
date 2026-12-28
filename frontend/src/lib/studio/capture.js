@@ -1,3 +1,4 @@
+import { micOn, micOff } from '@/lib/audioSession'
 // Microphone capture with sample timing on the AudioContext clock, so a take
 // can be lined up with the song and the latency measurement uses exactly the
 // same path it later corrects.
@@ -33,15 +34,29 @@ async function ensureWorklet(ctx) {
   loaded.add(ctx)
 }
 
+// Opens the mic. Call closeMic(stream) when done so iPhone goes back to
+// normal playback (see audioSession.js).
 export async function openMic(deviceId) {
-  return navigator.mediaDevices.getUserMedia({
+  micOn()
+  try {
+    return await navigator.mediaDevices.getUserMedia({
     audio: {
       deviceId: deviceId ? { exact: deviceId } : undefined,
       echoCancellation: false,
       noiseSuppression: false,
       autoGainControl: false,
     },
-  })
+    })
+  } catch (e) {
+    micOff()
+    throw e
+  }
+}
+
+export function closeMic(stream) {
+  if (!stream) return
+  stream.getTracks().forEach((t) => t.stop())
+  micOff()
 }
 
 export async function listInputs() {

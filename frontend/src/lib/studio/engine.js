@@ -3,6 +3,7 @@
 // what plays in the app.
 
 import { isDrums, fxOf, songEndBeats } from './project'
+import { playbackOn } from '@/lib/audioSession'
 
 // ─── Performance: swing, humanize, rolls and flams ───────────────────────────
 // Deterministic (hash-based, not random) so playback and export always match.
@@ -325,6 +326,7 @@ export class Engine {
   }
 
   context() {
+    playbackOn()
     if (!this.ctx) {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)()
       this.master = masterBus(this.ctx)

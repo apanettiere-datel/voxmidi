@@ -5,6 +5,7 @@ import { useJobs } from '@/lib/JobsContext'
 import ResultPanel from '@/components/voxmidi/ResultPanel'
 import AudioRecorder from '@/components/voxmidi/AudioRecorder'
 import { StepLabel } from '@/components/voxmidi/studio/ui'
+import { fileName } from '@/lib/audioFormat'
 
 const GENRES = [
   { id: 'pop', label: 'Pop' },
@@ -180,7 +181,7 @@ export default function GeneratePage() {
       if (keyTouched) formData.append('key', musicalKey)
       formData.append('advanced_dirty', effectiveGenre || tempoTouched || keyTouched ? 'true' : 'false')
       if (!instrumental && lyrics.trim()) formData.append('lyrics', lyrics)
-      if (voiceBlob) formData.append('voice_audio', voiceBlob, 'voice_reference.webm')
+      if (voiceBlob) formData.append('voice_audio', voiceBlob, fileName(voiceBlob, 'voice_reference'))
 
       const jobData = await startGenerateMidi(formData, authFetch)
       const jobId = jobData.job_id

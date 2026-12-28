@@ -5,7 +5,7 @@ import { MicrophoneIcon, StopIcon } from '@heroicons/react/20/solid'
 import { Button } from '@/components/catalyst/button'
 import { useStudio } from '@/lib/studio/StudioContext'
 import { engine } from '@/lib/studio/engine'
-import { openMic, listInputs, startCapture, measureLatency, toBuffer } from '@/lib/studio/capture'
+import { openMic, closeMic, listInputs, startCapture, measureLatency, toBuffer } from '@/lib/studio/capture'
 import { sectionRanges, updateTrack, makeTrack, trackById, BEATS_PER_BAR } from '@/lib/studio/project'
 import { INSTRUMENTS } from './RiffPage'
 import { Callout, Pill, Toggle, Wave, panel, outlineBtn } from '@/components/voxmidi/studio/ui'
@@ -85,7 +85,7 @@ export default function RecordPage() {
   useEffect(() => () => {
     cancelAnimationFrame(raf.current)
     clearInterval(rec.current?.clickTimer)
-    mic.current?.stream.getTracks().forEach((t) => t.stop())
+    closeMic(mic.current?.stream)
     engine.stop()
   }, [])
 
@@ -133,7 +133,7 @@ export default function RecordPage() {
 
   async function changeDevice(id) {
     setDeviceId(id)
-    mic.current?.stream.getTracks().forEach((t) => t.stop())
+    closeMic(mic.current?.stream)
     mic.current = null
     await ensureMic(id)
   }
