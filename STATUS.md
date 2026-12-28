@@ -144,6 +144,36 @@ open http://127.0.0.1:8081
 8. **Rollback:** put the old A record back. Keep the Lightsail server until
    the PC has run well for a while, then stop it so it stops billing.
 
+### Front end on Cloudflare Pages (optional)
+
+With this, voxmidi.com loads from Cloudflare even while the PC is off or
+asleep, and the app shows a notice that the studio computer is offline instead
+of a Cloudflare error page. Only `/api` goes through the tunnel, passed on by
+the Pages Function in `frontend/functions/api/[[path]].js`. It needs sign-in
+through Clerk (option 2): with Access in front (option 1), keep the
+tunnel-only setup above.
+
+1. **Tunnel hostname for the API:** on the voxmidi tunnel, add the public
+   hostname `api.voxmidi.com` with service `http://localhost:8081`.
+2. **Proxy key:** make a secret with `openssl rand -hex 32`. Put it in
+   `backend/.env` on the PC as `PAGES_PROXY_KEY=...`, then run
+   `bash scripts/deploy-workstation.sh` again. Without it, nginx counts every
+   visitor as one, so request limits would hit everyone at once.
+3. **Pages project:** Workers & Pages, Create, Pages, Connect to Git, pick
+   the voxmidi repo. Production branch `main`, root directory `frontend`,
+   build command `npm run build`, output directory `dist`.
+4. **Pages settings, Variables and secrets:** `VITE_CLERK_PUBLISHABLE_KEY`
+   (your Clerk publishable key), `API_ORIGIN` = `https://api.voxmidi.com`,
+   and `PROXY_KEY` (as a secret) = the value from step 2. Then deploy again.
+5. **Try the pages.dev address** Cloudflare gives the project, then move
+   voxmidi.com over: take the `voxmidi.com` public hostname off the tunnel,
+   and add `voxmidi.com` (and `www`) under the Pages project's Custom domains.
+6. **Check:** turn the backend off (`docker compose -f docker-compose.workstation.yml stop backend`)
+   and the site should still open with the offline notice.
+
+Limits on the free plan: 100,000 `/api` requests a day through the Pages
+Function, and 100 MB per upload (the same as through the tunnel).
+
 ### Keeping it running
 
 - **After a reboot:** `bash scripts/pc-autostart.sh` reports what still needs
@@ -151,6 +181,16 @@ open http://127.0.0.1:8081
   the tunnel as a service, ACE-Step and Demucs as services from
   `scripts/systemd/`), and `--apply` makes the changes. On Windows, run
   `scripts\windows\start-wsl-at-boot.ps1` once in an admin PowerShell.
+- **A stuck container:** Docker's health checks mark the backend or nginx
+  unhealthy when it stops answering, and `scripts/restart-unhealthy.sh`
+  restarts it. `pc-autostart.sh --apply` installs a timer that runs it every
+  2 minutes (`scripts/systemd/voxmidi-autoheal.*`).
+- **Sleep:** a sleeping PC takes the site down. In PowerShell,
+  `scripts\windows\keep-awake.ps1` shows the settings and `-Apply` turns
+  sleep and hibernate off while it's plugged in.
+- **Tunnel down email:** in the Cloudflare dashboard, Notifications, Add,
+  pick the tunnel health alert and your email. It's free and fires when the
+  tunnel loses its connection to the PC.
 - **Backups:** every night at `BACKUP_HOUR_UTC` the database is copied to
   `backend/data/backups` (and to R2 when the `BACKUP_S3_*` keys are set).
   By hand: `docker compose -f docker-compose.workstation.yml exec backend python maintenance.py backup`.
