@@ -11,12 +11,23 @@ from datetime import datetime, timedelta, timezone
 from collections import deque
 from typing import Callable, Any
 
-MAX_CONCURRENT = 3
+import os
+
+# Two lines of work, so a slow job on the home PC's graphics card never holds
+# up quick cloud calls, and two GPU jobs never fight over its memory:
+#   gpu   ACE-Step (Band, Cover) and Demucs on the PC, one at a time by default
+#   cloud everything else (AI services, transcription), three at a time
+LANES = {
+    "cloud": int(os.environ.get("CLOUD_JOBS", "3")),
+    "gpu": int(os.environ.get("GPU_JOBS", "1")),
+}
+MAX_CONCURRENT = LANES["cloud"]  # kept for older callers
 
 _jobs: dict = {}
 _lock = threading.Lock()
-_running = 0
-_queue: deque = deque()  # (job_id, fn, args)
+_running = {lane: 0 for lane in LANES}
+_queues = {lane: deque() for lane in LANES}  # lane -> deque of (job_id, fn, args)
+_queue = _queues["cloud"]
 
 
 TERMINAL = ("complete", "error", "cancelled")
@@ -106,40 +117,46 @@ def recover_jobs() -> int:
 def queue_position(job_id: str) -> int:
     """1-based queue position; 0 if not in queue."""
     with _lock:
-        for i, (jid, _, _) in enumerate(_queue):
-            if jid == job_id:
-                return i + 1
+        for q in _queues.values():
+            for i, (jid, _, _) in enumerate(q):
+                if jid == job_id:
+                    return i + 1
         return 0
 
 
-def try_start(job_id: str, fn: Callable, args: tuple) -> bool:
+def try_start(job_id: str, fn: Callable, args: tuple, lane: str = "cloud") -> bool:
     """
     Attempt to run fn(*args) immediately in a daemon thread.
-    If MAX_CONCURRENT is reached, enqueue instead.
+    If the lane is full, enqueue instead.
     Returns True if started immediately, False if queued.
     """
-    global _running
+    lane = lane if lane in LANES else "cloud"
     with _lock:
-        if _running < MAX_CONCURRENT:
-            _running += 1
+        if _running[lane] < LANES[lane]:
+            _running[lane] += 1
             started = True
         else:
-            _queue.append((job_id, fn, args))
+            _queues[lane].append((job_id, fn, args))
             started = False
 
     if started:
-        t = threading.Thread(target=_wrap(job_id, fn), args=args, daemon=True)
+        t = threading.Thread(target=_wrap(job_id, fn, lane), args=args, daemon=True)
         t.start()
     return started
 
 
-def _wrap(job_id: str, fn: Callable) -> Callable:
-    """Wrap fn so that when it finishes, the next queued job is started."""
+def lane_status() -> dict:
+    with _lock:
+        return {lane: {"running": _running[lane], "waiting": len(_queues[lane]), "max": LANES[lane]} for lane in LANES}
+
+
+def _wrap(job_id: str, fn: Callable, lane: str = "cloud") -> Callable:
+    """Wrap fn so that when it finishes, the next queued job in its lane is started."""
     def wrapper(*args):
         try:
             fn(*args)
         finally:
-            _on_job_done()
+            _on_job_done(lane)
     return wrapper
 
 
@@ -151,27 +168,26 @@ def cancel_job(job_id: str) -> bool:
         if _jobs[job_id].get("status") in ("complete", "error", "cancelled"):
             return False
         # Remove from pending queue if it's there (not yet started)
-        new_queue = deque(item for item in _queue if item[0] != job_id)
-        removed_from_queue = len(new_queue) < len(_queue)
-        _queue.clear()
-        _queue.extend(new_queue)
+        for q in _queues.values():
+            kept = deque(item for item in q if item[0] != job_id)
+            q.clear()
+            q.extend(kept)
         _jobs[job_id]["status"] = "cancelled"
         snapshot = dict(_jobs[job_id])
     _persist(job_id, snapshot)
     return True
 
 
-def _on_job_done() -> None:
-    global _running
+def _on_job_done(lane: str = "cloud") -> None:
     next_job = None
     with _lock:
-        _running -= 1
-        if _queue:
-            next_job = _queue.popleft()
-            _running += 1
+        _running[lane] -= 1
+        if _queues[lane]:
+            next_job = _queues[lane].popleft()
+            _running[lane] += 1
 
     if next_job:
         job_id, fn, args = next_job
         update_job(job_id, {"status": "processing", "progress": 0, "queue_position": None})
-        t = threading.Thread(target=_wrap(job_id, fn), args=args, daemon=True)
+        t = threading.Thread(target=_wrap(job_id, fn, lane), args=args, daemon=True)
         t.start()

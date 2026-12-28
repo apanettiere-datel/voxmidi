@@ -530,7 +530,8 @@ async def studio_cover_part(
 
     job_id = str(uuid.uuid4())[:8]
     set_job(job_id, {"status": "queued", "progress": 0})
-    started = try_start(job_id, _run_cover_part, (job_id, req.model_dump(), current_user.id))
+    started = try_start(job_id, _run_cover_part, (job_id, req.model_dump(), current_user.id),
+                        lane="gpu" if band_provider() != "mock" else "cloud")
     return {"job_id": job_id, "status": "processing" if started else "queued", "provider": band_provider()}
 
 
@@ -698,7 +699,8 @@ async def studio_band_part(
     provider = band_provider()
     job_id = str(uuid.uuid4())[:8]
     set_job(job_id, {"status": "queued", "progress": 0})
-    started = try_start(job_id, _run_band_stem, (job_id, data, part, style_str, lyrics_str, current_user.id))
+    started = try_start(job_id, _run_band_stem, (job_id, data, part, style_str, lyrics_str, current_user.id),
+                        lane="gpu" if provider != "mock" else "cloud")
     return {"job_id": job_id, "status": "processing" if started else "queued", "provider": provider}
 
 
@@ -870,7 +872,8 @@ async def studio_stems(
 
     job_id = str(uuid.uuid4())[:8]
     set_job(job_id, {"status": "queued", "progress": 0})
-    started = try_start(job_id, _run_stems, (job_id, data, current_user.id))
+    started = try_start(job_id, _run_stems, (job_id, data, current_user.id),
+                        lane="gpu" if stems_provider() != "mock" else "cloud")
     return {"job_id": job_id, "status": "processing" if started else "queued", "provider": stems_provider()}
 
 
