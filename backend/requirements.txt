@@ -24,6 +24,8 @@ httpx>=0.27.0
 replicate>=0.34.0
 
 # Auth + DB
+boto3>=1.34.0
+sentry-sdk>=2.0.0
 pyjwt[crypto]>=2.8.0
 cryptography>=42.0.0
 sqlalchemy>=2.0.0

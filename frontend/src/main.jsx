@@ -6,6 +6,9 @@ import AuthProvider from './components/voxmidi/AuthProvider'
 import { AuthFetchProvider } from './lib/authFetch.jsx'
 import { JobsProvider } from './lib/JobsContext.jsx'
 import './app.css'
+import { installErrorReporting } from './lib/reportErrors'
+
+installErrorReporting()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
