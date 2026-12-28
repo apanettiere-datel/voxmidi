@@ -8,9 +8,9 @@ and the GPU services on the host:
 
 By default every check is free: it only asks each service whether the key is
 valid (and, where the service shows it, what credit is left). Nothing is
-generated. With --spend it also makes one tiny real request to the text AI
-services (Claude and OpenAI), a few tokens each, so the exact model the app
-uses is proven to answer. Music, drum and stem services are never run here,
+generated. With --spend it also makes one tiny real request to each Claude
+model the app uses (a few tokens each), so the exact models are proven to
+answer. Music, drum and stem services are never run here,
 because even a short render costs credits: try one in the app instead.
 
 Prints one line per service: OK, SKIP (not set up, the app uses its free
@@ -62,78 +62,53 @@ def check_clerk():
 
 
 async def check_claude(spend):
+    """One key, two models: the studio's composer and Haiku for short writing jobs."""
     if not env("ANTHROPIC_API_KEY"):
-        report("Claude (Ask, Make a song)", "SKIP", "no ANTHROPIC_API_KEY: Ask uses the rule-based planner")
+        report("Claude", "SKIP", "no ANTHROPIC_API_KEY: Ask uses the rule-based planner; Enhance prompt, AI lyrics and AI plans are off")
         return
     import anthropic
-    from pipelines.claude_composer import MODEL
+    from pipelines.claude_composer import MODEL as COMPOSER
+    from pipelines.claude_text import MODEL as WRITER
     workspace = env("ANTHROPIC_WORKSPACE_ID")
     client = anthropic.AsyncAnthropic(default_headers={"anthropic-workspace-id": workspace} if workspace else None)
     try:
         ids = [m.id async for m in client.models.list()]
     except anthropic.AuthenticationError:
-        report("Claude (Ask, Make a song)", "FAIL", "the key was refused")
+        report("Claude", "FAIL", "the key was refused")
         return
     except anthropic.APIError as e:
-        report("Claude (Ask, Make a song)", "FAIL", f"{type(e).__name__}: {e}")
+        report("Claude", "FAIL", f"{type(e).__name__}: {e}")
         return
-    if MODEL not in ids:
-        report("Claude (Ask, Make a song)", "FAIL", f"key works, but model {MODEL} isn't available to it. Set CLAUDE_MODEL to one of: {', '.join(ids[:6])}")
-        return
-    if not spend:
-        report("Claude (Ask, Make a song)", "OK", f"key works, {MODEL} available (free check)")
-        return
-    try:
-        msg = await client.messages.create(
-            model=MODEL,
-            max_tokens=200,
-            output_config={"effort": "low"},
-            messages=[{"role": "user", "content": "Reply with the single word: ready"}],
-        )
-    except anthropic.APIError as e:
-        report("Claude (Ask, Make a song)", "FAIL", f"tiny request failed: {type(e).__name__}: {e}")
-        return
-    if msg.stop_reason == "refusal":
-        report("Claude (Ask, Make a song)", "FAIL", "tiny request was refused")
-        return
-    used = msg.usage.input_tokens + msg.usage.output_tokens
-    report("Claude (Ask, Make a song)", "OK", f"{MODEL} answered a tiny request ({used} tokens)")
-
-
-def check_openai(spend):
-    key = env("OPENAI_API_KEY")
-    if not key:
-        report("OpenAI (prompt, lyrics)", "SKIP", "no OPENAI_API_KEY: Enhance prompt and AI lyrics report that the key is missing")
-        return
-    model = env("OPENAI_MODEL") or "gpt-4o-mini"
-    h = {"Authorization": f"Bearer {key}"}
-    try:
-        r = get("https://api.openai.com/v1/models", h)
-    except httpx.HTTPError as e:
-        report("OpenAI (prompt, lyrics)", "FAIL", f"couldn't reach OpenAI: {e}")
-        return
-    if r.status_code != 200:
-        report("OpenAI (prompt, lyrics)", "FAIL", f"key refused ({r.status_code})")
-        return
-    ids = {m.get("id") for m in r.json().get("data", [])}
-    if model not in ids:
-        report("OpenAI (prompt, lyrics)", "FAIL", f"key works, but {model} isn't offered any more. Set OPENAI_MODEL.")
-        return
-    note = " gpt-4o-mini shuts down Jan 14, 2027: set OPENAI_MODEL before then." if model == "gpt-4o-mini" else ""
-    if not spend:
-        report("OpenAI (prompt, lyrics)", "OK", f"key works, {model} offered (free check).{note}")
-        return
-    try:
-        r = httpx.post("https://api.openai.com/v1/chat/completions", headers=h, timeout=TIMEOUT, json={
-            "model": model, "messages": [{"role": "user", "content": "Reply with the single word: ready"}],
-        })
-    except httpx.HTTPError as e:
-        report("OpenAI (prompt, lyrics)", "FAIL", f"tiny request failed: {e}")
-        return
-    if r.status_code != 200:
-        report("OpenAI (prompt, lyrics)", "FAIL", f"tiny request failed ({r.status_code}): {r.text[:160]}")
-        return
-    report("OpenAI (prompt, lyrics)", "OK", f"{model} answered a tiny request.{note}")
+    for label, model, var in [("Claude (Ask, Make a song)", COMPOSER, "CLAUDE_MODEL"),
+                              ("Claude (prompt, lyrics)", WRITER, "CLAUDE_TEXT_MODEL")]:
+        if model not in ids:
+            report(label, "FAIL", f"key works, but {model} isn't available to it. Set {var} to one of: {', '.join(ids[:6])}")
+            continue
+        if not spend:
+            report(label, "OK", f"key works, {model} available (free check)")
+            continue
+        try:
+            # The writer also returns the Workshop plan as JSON, so its tiny
+            # request uses a tiny schema to prove that path works too
+            config = {"effort": "low"}
+            if var == "CLAUDE_TEXT_MODEL":
+                config["format"] = {"type": "json_schema", "schema": {
+                    "type": "object", "properties": {"word": {"type": "string"}},
+                    "required": ["word"], "additionalProperties": False}}
+            msg = await client.messages.create(
+                model=model,
+                max_tokens=2000,
+                output_config=config,
+                messages=[{"role": "user", "content": "Reply with the single word: ready"}],
+            )
+        except anthropic.APIError as e:
+            report(label, "FAIL", f"tiny request failed: {type(e).__name__}: {e}")
+            continue
+        if msg.stop_reason == "refusal":
+            report(label, "FAIL", "tiny request was refused")
+            continue
+        used = msg.usage.input_tokens + msg.usage.output_tokens
+        report(label, "OK", f"{model} answered a tiny request ({used} tokens)")
 
 
 def check_fal():
@@ -225,11 +200,10 @@ def check_local(name, var, key_var, health_required=True):
 
 async def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--spend", action="store_true", help="also send one tiny request to Claude and OpenAI (a few tokens each)")
+    ap.add_argument("--spend", action="store_true", help="also send one tiny request to each Claude model (a few tokens each)")
     args = ap.parse_args()
     check_clerk()
     await check_claude(args.spend)
-    check_openai(args.spend)
     check_fal()
     check_eleven()
     check_replicate()

@@ -1,10 +1,10 @@
-"""Hybrid MIDI generation: GPT-4o-mini for creative decisions, algorithmic code for note generation.
+"""Hybrid MIDI generation: Claude Haiku for creative decisions, algorithmic code for note generation.
 
 Pipeline:
-  1. GPT-4o-mini extracts musical parameters (tempo, key, instruments) from the user's prompt
-  2. GPT-4o-mini generates a composition plan (chord progression, patterns, structure)
-  3. Deterministic code expands the plan into MIDI notes — always in-key, on-grid, valid
-  4. Reference audio path: Demucs stems → Basic Pitch transcription → combined MIDI
+  1. Claude Haiku turns the prompt into a composition plan (tempo, key, chords,
+     patterns, instruments); without a key a genre default plan is used
+  2. Deterministic code expands the plan into MIDI notes — always in-key, on-grid, valid
+  3. Reference audio path: Demucs stems → Basic Pitch transcription → combined MIDI
 """
 
 import os
@@ -490,78 +490,68 @@ def _gen_synth(chords_per_bar: List[str], num_bars: int, beat_dur: float,
     return notes
 
 
-# ─── OpenAI helpers ─────────────────────────────────────────────────────────────
+# ─── Composition plan (Claude Haiku) ───────────────────────────────────────────
 
-def _get_openai_client():
-    api_key = os.environ.get("OPENAI_API_KEY", "")
-    if not api_key:
-        raise RuntimeError("OPENAI_API_KEY not set")
-    from openai import OpenAI
-    return OpenAI(api_key=api_key)
+PLAN_SYSTEM = (
+    "You are a music producer. Given a description, write a small composition plan.\n"
+    "- tempo: 60 to 200 BPM. bars: 4 to 16. time_signature: 4/4.\n"
+    "- key: a root note, e.g. C, Am, F#m, Bb.\n"
+    "- chord_progression: 4 to 8 standard chord symbols (C, Am, F#m, Bb, Dm7, G7) that repeat across the bars, "
+    "in a progression that fits the genre (e.g. i-iv-VII-III for lo-fi, I-V-vi-IV for pop).\n"
+    "- instruments: from drums, bass, piano, guitar, strings, synth, melody.\n"
+    "- mood: one or two words.\n"
+    "Choose patterns that fit the genre and mood."
+)
+
+PLAN_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "tempo": {"type": "integer"},
+        "key": {"type": "string"},
+        "time_signature": {"type": "string", "enum": ["4/4"]},
+        "bars": {"type": "integer"},
+        "chord_progression": {"type": "array", "items": {"type": "string"}},
+        "drum_pattern": {"type": "string", "enum": ["four-on-floor", "trap", "rock", "lo-fi", "jazz", "edm", "house"]},
+        "bass_style": {"type": "string", "enum": ["whole-note", "half-note", "eighth-note", "syncopated", "octave"]},
+        "piano_style": {"type": "string", "enum": ["block", "arpeggiated", "stabs", "sustained"]},
+        "instruments": {"type": "array", "items": {"type": "string", "enum": ["drums", "bass", "piano", "guitar", "strings", "synth", "melody"]}},
+        "density": {"type": "string", "enum": ["sparse", "medium", "dense"]},
+        "mood": {"type": "string"},
+    },
+    "required": ["tempo", "key", "time_signature", "bars", "chord_progression", "drum_pattern",
+                 "bass_style", "piano_style", "instruments", "density", "mood"],
+    "additionalProperties": False,
+}
+
+
+def _clean_plan(plan: Dict, genre: str) -> Dict:
+    """The schema fixes the shape; the ranges are checked here (schemas can't hold them)."""
+    base = _default_plan(genre)
+    out = {**base, **plan}
+    try:
+        out["tempo"] = max(60, min(200, int(out["tempo"])))
+        out["bars"] = max(4, min(16, int(out["bars"])))
+    except (TypeError, ValueError):
+        out["tempo"], out["bars"] = base["tempo"], base["bars"]
+    chords = [c for c in out.get("chord_progression") or [] if isinstance(c, str) and c.strip()][:8]
+    out["chord_progression"] = chords if len(chords) >= 2 else base["chord_progression"]
+    out["instruments"] = list(dict.fromkeys(out.get("instruments") or [])) or base.get("instruments", ["drums", "bass", "piano"])
+    return out
 
 
 def _get_composition_plan(prompt: str, genre: str = "") -> Dict:
-    """Ask GPT-4o-mini for a small composition plan — chords, patterns, structure."""
-    api_key = os.environ.get("OPENAI_API_KEY", "")
-    if not api_key:
+    """Ask Claude Haiku for a small composition plan: chords, patterns, structure.
+    Falls back to a genre default when no key is set or the call fails."""
+    from pipelines import claude_text
+    if not claude_text.configured():
         return _default_plan(genre)
-
-    from openai import OpenAI
-    client = OpenAI(api_key=api_key)
-
-    resp = client.chat.completions.create(
-        model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    "You are a music producer. Given a description, output a composition plan as JSON.\n"
-                    "Return ONLY valid JSON with these exact fields:\n"
-                    "{\n"
-                    '  "tempo": <int 60-200>,\n'
-                    '  "key": "<root note, e.g. C, Am, F#m, Bb>",\n'
-                    '  "time_signature": "4/4",\n'
-                    '  "bars": <int 4-16>,\n'
-                    '  "chord_progression": ["Am", "F", "C", "G"],\n'
-                    '  "drum_pattern": "<one of: four-on-floor, trap, rock, lo-fi, jazz, edm, house>",\n'
-                    '  "bass_style": "<one of: whole-note, half-note, eighth-note, syncopated, octave>",\n'
-                    '  "piano_style": "<one of: block, arpeggiated, stabs, sustained>",\n'
-                    '  "instruments": ["drums", "bass", "piano"],\n'
-                    '  "density": "<sparse|medium|dense>",\n'
-                    '  "mood": "<one or two words>"\n'
-                    "}\n\n"
-                    "CHORD RULES:\n"
-                    "- Use standard chord symbols: C, Am, F#m, Bb, Dm7, G7, etc.\n"
-                    "- Progression should be 4-8 chords that repeat across the bars\n"
-                    "- Use genre-appropriate progressions (e.g., i-iv-VII-III for lo-fi, I-V-vi-IV for pop)\n"
-                    "- Instruments can include: drums, bass, piano, guitar, strings, synth, melody\n"
-                    "- Choose patterns that fit the genre and mood\n"
-                    "Output ONLY the JSON."
-                ),
-            },
-            {
-                "role": "user",
-                "content": f"Genre: {genre}\nDescription: {prompt}" if genre else prompt,
-            },
-        ],
-        max_tokens=400,
-        temperature=0.7,
-    )
-
-    text = resp.choices[0].message.content.strip()
-    if text.startswith("```"):
-        text = text.split("\n", 1)[1] if "\n" in text else text[3:]
-        if text.endswith("```"):
-            text = text[:-3]
-        text = text.strip()
-
+    user = f"Genre: {genre}\nDescription: {prompt}" if genre else prompt
     try:
-        plan = json.loads(text)
-    except json.JSONDecodeError:
-        print(f"[midi-gen] GPT plan parse failed, using defaults: {text[:200]}")
-        plan = _default_plan(genre)
-
-    return plan
+        plan = claude_text.write_json(PLAN_SYSTEM, user, PLAN_SCHEMA, "workshop-plan")
+    except claude_text.ClaudeTextError as e:
+        print(f"[midi-gen] Claude plan failed, using defaults: {e}")
+        return _default_plan(genre)
+    return _clean_plan(plan, genre)
 
 
 def _default_plan(genre: str = "") -> Dict:
@@ -733,7 +723,7 @@ def generate_midi(
     melody_midi_path: Optional[str] = None,
     resolution: int = 480,
 ) -> str:
-    """Generate a multi-track MIDI file: GPT plans, code composes."""
+    """Generate a multi-track MIDI file: Claude plans, code composes."""
     job_path = Path(job_dir)
     job_path.mkdir(parents=True, exist_ok=True)
 

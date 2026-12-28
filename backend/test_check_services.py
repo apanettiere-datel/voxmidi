@@ -28,7 +28,7 @@ cs.httpx.post = lambda url, headers=None, timeout=None, json=None: routes[url](h
 
 
 def run(fn, *a, **env):
-    for k in ["OPENAI_API_KEY", "OPENAI_MODEL", "FAL_KEY", "ELEVENLABS_API_KEY", "REPLICATE_API_TOKEN", "ACESTEP_API_URL", "DEMUCS_API_URL"]:
+    for k in ["FAL_KEY", "ELEVENLABS_API_KEY", "REPLICATE_API_TOKEN", "ACESTEP_API_URL", "DEMUCS_API_URL"]:
         os.environ.pop(k, None)
     os.environ.update(env)
     cs.results.clear()
@@ -42,15 +42,8 @@ def check(name, cond):
         sys.exit(1)
 
 
-check("no key is a skip", run(cs.check_openai, False) == "SKIP")
-routes["https://api.openai.com/v1/models"] = lambda h: R(200, {"data": [{"id": "gpt-4o-mini"}]}) if h["Authorization"] == "Bearer good" else R(401)
-check("OpenAI good key with the model passes", run(cs.check_openai, False, OPENAI_API_KEY="good") == "OK")
-check("OpenAI bad key fails", run(cs.check_openai, False, OPENAI_API_KEY="bad") == "FAIL")
-check("OpenAI model that's gone fails", run(cs.check_openai, False, OPENAI_API_KEY="good", OPENAI_MODEL="gpt-gone") == "FAIL")
-routes["https://api.openai.com/v1/chat/completions"] = lambda h: R(200)
-check("OpenAI tiny request passes with --spend", run(cs.check_openai, True, OPENAI_API_KEY="good") == "OK")
-
 routes["https://api.fal.ai/v1/account/billing"] = lambda h: R(200, {"credits": {"current_balance": 4.2, "currency": "USD"}}) if h["Authorization"] == "Key good" else R(401)
+check("no key is a skip", run(cs.check_fal) == "SKIP")
 check("fal good key passes", run(cs.check_fal, FAL_KEY="good") == "OK")
 check("fal bad key fails", run(cs.check_fal, FAL_KEY="bad") == "FAIL")
 
@@ -72,4 +65,44 @@ routes["http://pc:8002/health"] = lambda h: R(404)
 check("Demucs without a health page still counts as reachable",
       run(cs.check_local, "Demucs", "DEMUCS_API_URL", "DEMUCS_API_KEY", False, DEMUCS_API_URL="http://pc:8002") == "OK")
 check("Sign-in is a skip in dev mode", run(cs.check_clerk) == "SKIP")
+
+# Claude: one key, the composer model and the Haiku writer
+import asyncio  # noqa: E402
+import anthropic  # noqa: E402
+from pipelines.claude_composer import MODEL as COMPOSER  # noqa: E402
+from pipelines.claude_text import MODEL as WRITER  # noqa: E402
+
+
+class FakeModels:
+    def __init__(self, ids):
+        self.ids = ids
+
+    async def _gen(self):
+        for i in self.ids:
+            yield type("M", (), {"id": i})
+
+    def list(self):
+        return self._gen()
+
+
+class FakeClaude:
+    ids = []
+
+    def __init__(self, **kw):
+        self.models = FakeModels(FakeClaude.ids)
+
+
+real = anthropic.AsyncAnthropic
+anthropic.AsyncAnthropic = FakeClaude
+os.environ["ANTHROPIC_API_KEY"] = "x"
+FakeClaude.ids = [COMPOSER, WRITER]
+cs.results.clear(); asyncio.run(cs.check_claude(False))
+check("Claude key with both models passes for both", cs.results == ["OK", "OK"])
+FakeClaude.ids = [COMPOSER]
+cs.results.clear(); asyncio.run(cs.check_claude(False))
+check("a missing Haiku model fails that line only", cs.results == ["OK", "FAIL"])
+os.environ.pop("ANTHROPIC_API_KEY")
+cs.results.clear(); asyncio.run(cs.check_claude(False))
+check("no Claude key is a skip", cs.results == ["SKIP"])
+anthropic.AsyncAnthropic = real
 print("All service checker checks passed")

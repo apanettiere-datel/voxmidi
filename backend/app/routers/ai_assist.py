@@ -1,19 +1,24 @@
-"""OpenAI GPT-4o-mini endpoints for prompt enhancement and lyrics generation."""
+"""Prompt enhancement and lyrics, written by Claude Haiku (pipelines/claude_text)."""
 
-import os
 from fastapi import APIRouter, Form, Depends
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+
 from middleware.auth import get_current_user
 from database import User
-from fastapi.responses import JSONResponse
+from pipelines import claude_text
 
 router = APIRouter()
 
-OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
+NO_KEY = {"detail": "AI writing isn't set up on this server (ANTHROPIC_API_KEY is missing)."}
 
 
-def _get_client():
-    from openai import OpenAI
-    return OpenAI(api_key=OPENAI_API_KEY)
+async def _write(system: str, user: str, label: str):
+    """Runs the call off the event loop; returns (text, None) or (None, error response)."""
+    try:
+        return await run_in_threadpool(claude_text.write, system, user, label), None
+    except claude_text.ClaudeTextError as e:
+        return None, JSONResponse(status_code=502, content={"detail": str(e)})
 
 
 @router.post("/enhance-prompt")
@@ -22,11 +27,8 @@ async def enhance_prompt(
     genre: str = Form(""),
     current_user: User = Depends(get_current_user),
 ):
-    if not OPENAI_API_KEY:
-        return JSONResponse(
-            status_code=503,
-            content={"detail": "OpenAI API key not configured"},
-        )
+    if not claude_text.configured():
+        return JSONResponse(status_code=503, content=NO_KEY)
 
     rough = rough_prompt.strip()
     if not rough:
@@ -34,29 +36,18 @@ async def enhance_prompt(
 
     genre_hint = f" The user wants a {genre} track." if genre.strip() else ""
 
-    client = _get_client()
-    resp = client.chat.completions.create(
-        model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    "You are a music production prompt engineer. "
-                    "Take the user's rough song description and transform it into a polished, "
-                    "detailed music generation prompt that will produce a high-quality AI-generated song. "
-                    "Include specifics about genre, mood, instrumentation, vocal style, tempo feel, "
-                    "energy, and sonic texture. Be vivid and precise. "
-                    "Keep it under 150 words. Output ONLY the enhanced prompt, nothing else."
-                    + genre_hint
-                ),
-            },
-            {"role": "user", "content": rough},
-        ],
-        max_tokens=300,
-        temperature=0.8,
+    system = (
+        "You are a music production prompt engineer. "
+        "Take the user's rough song description and transform it into a polished, "
+        "detailed music generation prompt that will produce a high-quality AI-generated song. "
+        "Include specifics about genre, mood, instrumentation, vocal style, tempo feel, "
+        "energy, and sonic texture. Be vivid and precise. "
+        "Keep it under 150 words. Output ONLY the enhanced prompt, nothing else."
+        + genre_hint
     )
-
-    enhanced = resp.choices[0].message.content.strip()
+    enhanced, err = await _write(system, rough, "enhance-prompt")
+    if err:
+        return err
     return {"enhanced_prompt": enhanced}
 
 
@@ -67,40 +58,24 @@ async def ai_generate_lyrics(
     mood: str = Form(""),
     current_user: User = Depends(get_current_user),
 ):
-    if not OPENAI_API_KEY:
-        return JSONResponse(
-            status_code=503,
-            content={"detail": "OpenAI API key not configured"},
-        )
+    if not claude_text.configured():
+        return JSONResponse(status_code=503, content=NO_KEY)
 
     theme_text = theme.strip() or "life and dreams"
     genre_text = genre.strip() or "pop"
     mood_text = f" The mood should be {mood.strip()}." if mood.strip() else ""
 
-    client = _get_client()
-    resp = client.chat.completions.create(
-        model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    "You are a professional songwriter. Write complete song lyrics. "
-                    "Use standard song structure with tags: [Intro], [Verse 1], [Pre-Chorus], "
-                    "[Chorus], [Verse 2], [Bridge], [Outro]. "
-                    "Make lyrics vivid, emotional, and genre-appropriate. "
-                    "Use line breaks within sections. "
-                    "Output ONLY the lyrics with section tags, nothing else."
-                    + mood_text
-                ),
-            },
-            {
-                "role": "user",
-                "content": f"Write {genre_text} song lyrics about: {theme_text}",
-            },
-        ],
-        max_tokens=800,
-        temperature=0.9,
+    system = (
+        "You are a professional songwriter. Write complete song lyrics. "
+        "Use standard song structure with tags: [Intro], [Verse 1], [Pre-Chorus], "
+        "[Chorus], [Verse 2], [Bridge], [Outro]. "
+        "Make lyrics vivid, emotional, and genre-appropriate. "
+        "Use line breaks within sections. "
+        "Write original lyrics; don't reuse lines from existing songs. "
+        "Output ONLY the lyrics with section tags, nothing else."
+        + mood_text
     )
-
-    lyrics = resp.choices[0].message.content.strip()
+    lyrics, err = await _write(system, f"Write {genre_text} song lyrics about: {theme_text}", "lyrics")
+    if err:
+        return err
     return {"lyrics": lyrics}

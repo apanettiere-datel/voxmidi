@@ -29,7 +29,6 @@ cryptography>=42.0.0
 sqlalchemy>=2.0.0
 
 # OpenAI
-openai>=1.30.0
 
 # Utilities
 pydantic>=2.8.0

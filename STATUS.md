@@ -122,7 +122,7 @@ cp -n frontend/.env.example frontend/.env    # Clerk publishable key, if using C
 bash scripts/deploy-workstation.sh --behind-access   # option 1
 # or: bash scripts/deploy-workstation.sh             # option 2, refuses without the Clerk keys
 
-# 3. check every key for free (add --spend for one tiny Claude and OpenAI request)
+# 3. check every key for free (add --spend for one tiny request to each Claude model)
 docker compose -f docker-compose.workstation.yml exec backend python check_services.py
 
 # 4. try it on the PC before the world sees it

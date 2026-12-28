@@ -76,7 +76,7 @@ export async function getPresets(fetchFn = fetch) {
   return res.json()
 }
 
-// ─── AI Assist (OpenAI) ──────────────────────────────────────────────────────
+// ─── AI Assist (Claude Haiku) ──────────────────────────────────────────────────────
 
 export async function enhancePrompt(roughPrompt, genre, fetchFn = fetch) {
   const formData = new FormData()
