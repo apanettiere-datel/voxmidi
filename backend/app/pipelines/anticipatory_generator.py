@@ -510,7 +510,7 @@ def _get_composition_plan(prompt: str, genre: str = "") -> Dict:
     client = OpenAI(api_key=api_key)
 
     resp = client.chat.completions.create(
-        model="gpt-4o-mini",
+        model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
         messages=[
             {
                 "role": "system",

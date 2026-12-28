@@ -36,7 +36,7 @@ async def enhance_prompt(
 
     client = _get_client()
     resp = client.chat.completions.create(
-        model="gpt-4o-mini",
+        model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
         messages=[
             {
                 "role": "system",
@@ -79,7 +79,7 @@ async def ai_generate_lyrics(
 
     client = _get_client()
     resp = client.chat.completions.create(
-        model="gpt-4o-mini",
+        model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
         messages=[
             {
                 "role": "system",

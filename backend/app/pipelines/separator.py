@@ -9,6 +9,9 @@ from pathlib import Path
 from typing import Dict
 
 
+# Replicate model version for stem splitting (check_services.py checks it is still published)
+REPLICATE_DEMUCS = "cjwbw/demucs:25a173108cff36ef9f80f854c162d01df9e6528be175794b81158fa03836d953"
+
 def separate_stems(audio_path: str, output_dir: str, model: str = 'htdemucs_ft') -> Dict[str, str]:
     provider = os.environ.get('SEPARATOR_PROVIDER', 'mock')
 
@@ -38,7 +41,7 @@ def _separate_via_replicate(audio_path: str, output_dir: str) -> Dict[str, str]:
     print(f"[separator] Uploading {audio_file.name} to Replicate...")
     with open(audio_path, 'rb') as f:
         output = client.run(
-            "cjwbw/demucs:25a173108cff36ef9f80f854c162d01df9e6528be175794b81158fa03836d953",
+            REPLICATE_DEMUCS,
             input={
                 "audio": f,
                 "model_name": "htdemucs_ft",
