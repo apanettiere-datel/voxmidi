@@ -60,8 +60,16 @@ for svc in voxmidi-acestep voxmidi-demucs; do
   fi
 done
 
-echo "== 5. Windows"
+echo "== 5. Restart a stuck container"
+if $has_systemd && systemctl is-enabled voxmidi-autoheal.timer >/dev/null 2>&1; then
+  ok "voxmidi-autoheal.timer restarts an unhealthy container"
+else
+  todo "the restart timer isn't on yet (Docker only restarts a container that exits, not one that hangs)"
+  run "sed \"s#CHANGE_ME_REPO#$ROOT#\" $ROOT/scripts/systemd/voxmidi-autoheal.service | sudo tee /etc/systemd/system/voxmidi-autoheal.service >/dev/null && sudo cp $ROOT/scripts/systemd/voxmidi-autoheal.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now voxmidi-autoheal.timer"
+fi
+
+echo "== 6. Windows"
 echo "  TODO  once, in an admin PowerShell: scripts\\windows\\start-wsl-at-boot.ps1 (starts WSL at boot and keeps it running)"
-echo "  TODO  keep the PC from sleeping when plugged in: Settings, System, Power, Screen and sleep, 'Never'"
+echo "  TODO  keep the PC from sleeping when plugged in, in PowerShell: scripts\\windows\\keep-awake.ps1 -Apply (without -Apply it only shows the settings)"
 echo
 $APPLY || echo "Nothing was changed. Run with --apply to make the changes marked 'would run'."

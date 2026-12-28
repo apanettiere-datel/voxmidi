@@ -1,0 +1,12 @@
+# Restarts a VoxMIDI container that has stopped answering. Install on the PC:
+#   sed "s#CHANGE_ME_REPO#$PWD#" scripts/systemd/voxmidi-autoheal.service | sudo tee /etc/systemd/system/voxmidi-autoheal.service
+#   sudo cp scripts/systemd/voxmidi-autoheal.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now voxmidi-autoheal.timer
+[Unit]
+Description=Restart unhealthy VoxMIDI containers
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash CHANGE_ME_REPO/scripts/restart-unhealthy.sh
