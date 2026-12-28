@@ -93,24 +93,60 @@ Tests: `cd backend && ./run_tests.sh`, `cd frontend && npm test`, and the browse
 
 The Lightsail workflow (`.github/workflows/deploy.yml`) is kept but only runs by hand.
 
-### Going live from fix/get-working
+### Going live on the home PC
 
-`main` is an ancestor of `fix/get-working`, so the merge is a fast-forward with
-no conflicts. Before the first deploy, make sure the site can't spend your AI
-credits for strangers: turn on Clerk sign-in (`DEV_MODE=false` plus the Clerk
-keys) or put Cloudflare Access in front of voxmidi.com. The deploy script stops
-if `DEV_MODE=true` unless you pass `--behind-access`.
+Two ways to keep strangers from spending your AI credits. Pick one before
+voxmidi.com points at the PC.
+
+1. **Private, just you (fastest):** Cloudflare Access in front of voxmidi.com,
+   allowing only your email. The app can stay in `DEV_MODE=true` behind it.
+   Deploy with `--behind-access`.
+2. **Public with sign-in:** a Clerk production instance (`pk_live_` and
+   `sk_live_` keys), `DEV_MODE=false`. Clerk's dashboard lists DNS records to
+   add for voxmidi.com (on its Domains page), and social logins need your own
+   OAuth app for each provider. A Clerk development key (`pk_test_`) also works
+   for a first try, with Clerk's development banner and shared Google login.
+
+Steps:
 
 ```bash
-# on your computer
+# 1. on your computer: merge the branch (main is an ancestor, so no conflicts)
 git checkout main && git pull
 git merge --ff-only origin/fix/get-working
 git push origin main
 
-# on the home PC
+# 2. on the home PC
 cd ~/code/voxmidi && git checkout main && git pull
-bash scripts/deploy-workstation.sh            # or: ... --behind-access
+cp -n backend/.env.example backend/.env      # then fill in your keys
+cp -n frontend/.env.example frontend/.env    # Clerk publishable key, if using Clerk
+bash scripts/deploy-workstation.sh --behind-access   # option 1
+# or: bash scripts/deploy-workstation.sh             # option 2, refuses without the Clerk keys
+
+# 3. check every key for free (add --spend for one tiny Claude and OpenAI request)
+docker compose -f docker-compose.workstation.yml exec backend python check_services.py
+
+# 4. try it on the PC before the world sees it
+open http://127.0.0.1:8081
 ```
+
+5. **Cloudflare Access (option 1):** Zero Trust, Access, Applications, add a
+   self-hosted application for `voxmidi.com` (and `www`), with a policy that
+   allows only your email. Do this before step 6 so the site is never open.
+6. **Point voxmidi.com at the tunnel:** in Zero Trust, Networks, Tunnels, open
+   the voxmidi tunnel and add a public hostname `voxmidi.com` with service
+   `http://localhost:8081`. If voxmidi.com still has an A record for the old
+   Lightsail server, delete it in DNS first, since Cloudflare can't add the
+   tunnel's CNAME next to it. (Locally managed tunnel instead: add the hostname
+   to `~/.cloudflared/config.yml` and run
+   `cloudflared tunnel route dns voxmidi voxmidi.com`.)
+7. **Check from your phone on cellular:** voxmidi.com should show the Access
+   login (option 1) or the Clerk sign-in (option 2), then the app.
+8. **Rollback:** put the old A record back. Keep the Lightsail server until
+   the PC has run well for a while, then stop it so it stops billing.
+
+`backend/data/voxmidi.db` is still in git only because older setups mounted
+it as the live database. Once the PC runs on `backend/data/voxmidi-live.db`
+(the deploy script sets that up), it can be removed from git.
 
 ## Deploy to Hetzner (old)
 
