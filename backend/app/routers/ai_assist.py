@@ -1,7 +1,9 @@
 """OpenAI GPT-4o-mini endpoints for prompt enhancement and lyrics generation."""
 
 import os
-from fastapi import APIRouter, Form
+from fastapi import APIRouter, Form, Depends
+from middleware.auth import get_current_user
+from database import User
 from fastapi.responses import JSONResponse
 
 router = APIRouter()
@@ -18,6 +20,7 @@ def _get_client():
 async def enhance_prompt(
     rough_prompt: str = Form(""),
     genre: str = Form(""),
+    current_user: User = Depends(get_current_user),
 ):
     if not OPENAI_API_KEY:
         return JSONResponse(
@@ -62,6 +65,7 @@ async def ai_generate_lyrics(
     theme: str = Form(""),
     genre: str = Form("pop"),
     mood: str = Form(""),
+    current_user: User = Depends(get_current_user),
 ):
     if not OPENAI_API_KEY:
         return JSONResponse(

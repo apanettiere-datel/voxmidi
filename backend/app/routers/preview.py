@@ -3,12 +3,14 @@ import functools
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
 from fastapi.responses import FileResponse
 
 from pipelines.preview import render_preview
 from routers.generate import MIDI_STORE
 from safepath import safe_name
+from middleware.auth import get_current_user
+from database import User
 
 router = APIRouter()
 UPLOAD_DIR = Path("/tmp/voxmidi")
@@ -29,7 +31,7 @@ async def _render(midi_path: Path, out_dir: Path) -> Path:
 
 
 @router.post("/preview")
-async def preview_midi(midi: UploadFile = File(...)):
+async def preview_midi(midi: UploadFile = File(...), current_user: User = Depends(get_current_user)):
     """Render an uploaded MIDI file to audio for a browser preview."""
     content = await midi.read()
     if not content or len(content) > MAX_MIDI_BYTES or not content.startswith(b"MThd"):

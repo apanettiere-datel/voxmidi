@@ -44,6 +44,18 @@ use your AI keys with no sign-in. Either:
 MSG
   exit 1
 fi
+# With sign-in on, both halves need the Clerk key or every request fails
+envval() { grep -E "^[[:space:]]*$2[[:space:]]*=" "$1" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d ' "'"'"; }
+if [ "$(envval backend/.env DEV_MODE | tr A-Z a-z)" != "true" ]; then
+  if [ -z "$(envval backend/.env CLERK_PUBLISHABLE_KEY)" ] && [ -z "$(envval backend/.env CLERK_ISSUER)" ]; then
+    echo "Stopped: sign-in is on (DEV_MODE is not true) but backend/.env has no CLERK_PUBLISHABLE_KEY, so nobody could sign in." >&2
+    exit 1
+  fi
+  if [ -z "$(envval frontend/.env VITE_CLERK_PUBLISHABLE_KEY)" ]; then
+    echo "Stopped: sign-in is on but frontend/.env has no VITE_CLERK_PUBLISHABLE_KEY, so the site would show no sign-in page." >&2
+    exit 1
+  fi
+fi
 mkdir -p "$BACKUPS"
 
 echo "== 1. Saving the running container's database"

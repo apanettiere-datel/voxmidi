@@ -16,6 +16,35 @@ from database import get_db, User
 DEV_MODE = os.environ.get("DEV_MODE", "false").lower() == "true"
 CLERK_SECRET_KEY = os.environ.get("CLERK_SECRET_KEY", "")
 
+
+def _issuer_from_publishable_key(pk: str) -> str:
+    """A Clerk publishable key is pk_test_ or pk_live_ plus base64 of the
+    instance's Frontend API host followed by '$'. That host is the issuer."""
+    try:
+        enc = pk.split("_", 2)[2]
+        host = _decode_b64(enc).decode().rstrip("$")
+        return f"https://{host}" if host and "." in host else ""
+    except Exception:
+        return ""
+
+
+def allowed_issuer() -> str:
+    """The one issuer we accept tokens from. Taking the issuer from the token
+    itself would let anyone sign their own tokens, so it is pinned here: set
+    CLERK_ISSUER, or CLERK_PUBLISHABLE_KEY (same value as the frontend's
+    VITE_CLERK_PUBLISHABLE_KEY) and it is worked out from that."""
+    iss = os.environ.get("CLERK_ISSUER", "").strip().rstrip("/")
+    if iss:
+        return iss
+    return _issuer_from_publishable_key(os.environ.get("CLERK_PUBLISHABLE_KEY", "").strip())
+
+
+def authorized_parties() -> list[str]:
+    """Origins allowed to use a token (its azp claim), e.g. https://voxmidi.com.
+    Empty means don't check."""
+    raw = os.environ.get("CLERK_AUTHORIZED_PARTIES", "")
+    return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+
 # JWKS cache keyed by issuer URL so we handle multiple issuers
 _jwks_cache: dict = {}
 _jwks_fetched_at: dict = {}
@@ -77,14 +106,19 @@ def _verify_jwt(token: str) -> dict:
     """Verify JWT using Clerk JWKS. Returns decoded claims."""
     import jwt  # pyjwt
 
-    header, payload = _decode_jwt_unverified(token)
+    try:
+        header, payload = _decode_jwt_unverified(token)
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid token")
     kid = header.get("kid")
-    issuer = payload.get("iss", "")
-
-    print(f"[auth] Verifying JWT — kid={kid} iss={issuer} sub={payload.get('sub', '?')[:12]}...")
-
+    issuer = allowed_issuer()
     if not issuer:
-        raise HTTPException(status_code=401, detail="JWT missing issuer (iss) claim")
+        raise HTTPException(status_code=503, detail="Sign-in isn't set up on the server (CLERK_PUBLISHABLE_KEY or CLERK_ISSUER is missing)")
+    if header.get("alg") != "RS256":
+        raise HTTPException(status_code=401, detail="Invalid token")
+    # Never fetch keys from an issuer the token names: only our own instance
+    if (payload.get("iss") or "").rstrip("/") != issuer:
+        raise HTTPException(status_code=401, detail="Token is from another sign-in service")
 
     try:
         jwks = _get_jwks(issuer)
@@ -114,15 +148,19 @@ def _verify_jwt(token: str) -> dict:
             token,
             public_key,
             algorithms=["RS256"],
-            options={"verify_aud": False},  # Clerk doesn't use aud claim
+            issuer=issuer,
+            leeway=10,
+            options={"verify_aud": False, "require": ["exp", "iat", "sub"]},  # Clerk doesn't use aud claim
         )
-        print(f"[auth] JWT verified OK — sub={claims.get('sub', '?')[:12]}...")
-        return claims
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token expired — please sign in again")
     except jwt.InvalidTokenError as e:
         print(f"[auth] JWT invalid: {e}")
-        raise HTTPException(status_code=401, detail=f"Invalid token: {e}")
+        raise HTTPException(status_code=401, detail="Invalid token")
+    parties = authorized_parties()
+    if parties and (claims.get("azp") or "").rstrip("/") not in parties:
+        raise HTTPException(status_code=401, detail="Token was issued for another site")
+    return claims
 
 
 def _upsert_user(db: Session, user_id: str, email: str, name: str) -> User:
@@ -157,11 +195,9 @@ async def get_current_user(
         return user
 
     if not authorization or not authorization.startswith("Bearer "):
-        print(f"[auth] Missing/malformed Authorization header: {repr(authorization)[:60]}")
         raise HTTPException(status_code=401, detail="Missing Authorization header")
 
     token = authorization.removeprefix("Bearer ").strip()
-    print(f"[auth] Received token (first 40 chars): {token[:40]}...")
 
     try:
         claims = _verify_jwt(token)

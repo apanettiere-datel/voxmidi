@@ -5,7 +5,9 @@ import uuid
 import asyncio
 import functools
 from pathlib import Path
-from fastapi import APIRouter, Form, UploadFile, File
+from fastapi import APIRouter, Form, UploadFile, File, Depends
+from middleware.auth import get_current_user
+from database import User
 from fastapi.responses import JSONResponse, FileResponse
 
 router = APIRouter()
@@ -26,6 +28,7 @@ async def workshop_generate(
     genre: str = Form(""),
     resolution: int = Form(480),
     melody_audio: UploadFile = File(None),
+    current_user: User = Depends(get_current_user),
 ):
     """
     Generate a multi-track MIDI file from a text description.
@@ -99,6 +102,7 @@ async def workshop_generate(
 @router.post("/workshop/reference")
 async def workshop_reference(
     audio: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
 ):
     """
     Convert a reference audio file to multi-track MIDI.
