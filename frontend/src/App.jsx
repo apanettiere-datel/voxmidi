@@ -27,6 +27,7 @@ import PlanCard from '@/components/voxmidi/studio/PlanCard'
 import { StudioProvider, useStudio } from '@/lib/studio/StudioContext'
 import { totalBars } from '@/lib/studio/project'
 import { JobsNotificationBar } from '@/lib/JobsContext'
+import OfflineBanner from '@/components/voxmidi/OfflineBanner'
 
 const CLERK_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
 
@@ -197,6 +198,7 @@ export default function App() {
           <Route path="/*" element={<AppRoutes />} />
         </Routes>
         <JobsNotificationBar />
+        <OfflineBanner />
       </Suspense>
     )
   }
@@ -222,6 +224,7 @@ export default function App() {
         />
       </Routes>
       <JobsNotificationBar />
+      <OfflineBanner />
     </Suspense>
   )
 }

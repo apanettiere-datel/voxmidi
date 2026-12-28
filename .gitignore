@@ -28,3 +28,9 @@ backend/data/user_takes/
 frontend/test-results/
 frontend/playwright-report/
 .DS_Store
+
+# Vite temp files
+frontend/vite.config.js.timestamp-*
+
+# nginx secret for the Cloudflare Pages proxy (written by scripts/deploy-workstation.sh)
+nginx/keys/

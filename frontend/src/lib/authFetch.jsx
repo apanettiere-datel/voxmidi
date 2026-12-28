@@ -57,6 +57,11 @@ function ClerkFetchProvider({ children }) {
         },
       })
 
+      // The studio computer may have gone offline: have the offline notice look again
+      if ([502, 503, 504, 522, 530].includes(response.status)) {
+        window.dispatchEvent(new Event('voxmidi:recheck-server'))
+      }
+
       if (response.status === 401) {
         console.error(`[authFetch] 401 from ${url} — token may be rejected by backend.`)
       }

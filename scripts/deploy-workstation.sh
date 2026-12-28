@@ -88,7 +88,21 @@ echo "== 3. Building the frontend"
 (cd frontend && npm ci && npm run build)
 
 echo "== 4. Rebuilding and starting nginx and the backend"
+# Key for the Cloudflare Pages proxy: with it, nginx trusts the visitor address
+# the proxy passes on, so request limits stay per visitor. Same value as
+# PROXY_KEY in the Pages project.
+mkdir -p nginx/keys
+PAGES_KEY="$(envval backend/.env PAGES_PROXY_KEY)"
+if [ -n "$PAGES_KEY" ]; then
+  case "$PAGES_KEY" in *[!A-Za-z0-9_-]*) echo "Stopped: PAGES_PROXY_KEY may only use letters, digits, - and _." >&2; exit 1;; esac
+  printf '"%s" 1;\n' "$PAGES_KEY" > nginx/keys/pages.map
+  chmod 600 nginx/keys/pages.map
+  echo "   Cloudflare Pages proxy key set"
+else
+  rm -f nginx/keys/pages.map
+fi
 "${COMPOSE[@]}" up -d --build
+"${COMPOSE[@]}" restart nginx >/dev/null   # picks up a changed key
 
 echo "== 5. Health check through nginx (the tunnel's target)"
 for i in $(seq 1 30); do
