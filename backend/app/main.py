@@ -48,10 +48,14 @@ app = FastAPI(
     version="0.2.0",
 )
 
+# The app and its API share one address, so other sites need no access. Sign-in
+# uses a Bearer token, not cookies, so credentials are never allowed across
+# sites. CORS_ORIGINS (comma separated) opens it to named sites if ever needed.
+_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=_origins,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
