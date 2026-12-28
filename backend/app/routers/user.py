@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from database import DATA_DIR, get_db, User, Generation
 from middleware.auth import get_current_user
+import cost_guard
 
 router = APIRouter()
 
@@ -132,6 +133,7 @@ async def get_usage(
         "remaining": max(0, current_user.usage_limit - current_user.usage_count),
         "reset_date": reset.isoformat(),
         "total_spend": round(spend, 4),
+        "ai_today": cost_guard.summary(current_user.id),
     }
 
 

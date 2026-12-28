@@ -7,6 +7,7 @@ from starlette.concurrency import run_in_threadpool
 from middleware.auth import get_current_user
 from database import User
 from pipelines import claude_text
+import cost_guard
 
 router = APIRouter()
 
@@ -45,6 +46,7 @@ async def enhance_prompt(
         "Keep it under 150 words. Output ONLY the enhanced prompt, nothing else."
         + genre_hint
     )
+    cost_guard.charge(current_user.id, "writing")
     enhanced, err = await _write(system, rough, "enhance-prompt")
     if err:
         return err
@@ -75,6 +77,7 @@ async def ai_generate_lyrics(
         "Output ONLY the lyrics with section tags, nothing else."
         + mood_text
     )
+    cost_guard.charge(current_user.id, "writing")
     lyrics, err = await _write(system, f"Write {genre_text} song lyrics about: {theme_text}", "lyrics")
     if err:
         return err

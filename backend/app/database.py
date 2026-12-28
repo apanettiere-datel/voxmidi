@@ -40,7 +40,7 @@ class User(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     usage_count = Column(Integer, default=0)
     usage_limit = Column(Integer, default=50)
-    usage_reset_month = Column(Integer, default=0)  # month number 1-12
+    usage_reset_month = Column(Integer, default=0)  # year*100+month, e.g. 202612 (older rows: 1-12)
 
     generations = relationship("Generation", back_populates="user", lazy="dynamic")
 
@@ -109,6 +109,16 @@ class JobRecord(Base):
     status = Column(String, default="processing", index=True)
     data = Column(Text, default="{}")
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
+
+
+class PaidUse(Base):
+    """One charged paid-AI request, for the daily limits in cost_guard.py."""
+    __tablename__ = "paid_use"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(String, index=True, nullable=False)
+    kind = Column(String, nullable=False)
+    units = Column(Float, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
 
 
 def init_db():

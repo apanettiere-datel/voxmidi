@@ -6,6 +6,7 @@ import asyncio
 import functools
 from pathlib import Path
 from fastapi import APIRouter, Form, UploadFile, File, Depends
+import cost_guard
 from middleware.auth import get_current_user
 from database import User
 from fastapi.responses import JSONResponse, FileResponse
@@ -36,14 +37,17 @@ async def workshop_generate(
     """
     from pipelines.anticipatory_generator import generate_midi
     from pipelines.transcriber import transcribe_audio
+    from pipelines import claude_text
 
+    cost_guard.charge(current_user.id, "writing", real=claude_text.configured())
     job_id, job_dir = _new_job_dir()
 
     melody_midi_path = None
 
     # If melody audio provided, transcribe it first
     if melody_audio and melody_audio.filename:
-        audio_path = job_dir / "melody_input.webm"
+        suffix = Path(melody_audio.filename).suffix.lower()
+        audio_path = job_dir / f"melody_input{suffix if suffix in ('.webm', '.m4a', '.mp4', '.ogg', '.wav', '.mp3', '.aac') else '.webm'}"
         content = await melody_audio.read()
         audio_path.write_bytes(content)
 
@@ -109,6 +113,8 @@ async def workshop_reference(
     Pipeline: audio → stem separation → per-stem transcription → combined MIDI.
     """
     from pipelines.anticipatory_generator import reference_to_midi
+
+    cost_guard.charge(current_user.id, "stems_cloud", real=os.environ.get("SEPARATOR_PROVIDER", "mock") == "api")
 
     job_id, job_dir = _new_job_dir()
 

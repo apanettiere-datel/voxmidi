@@ -167,7 +167,7 @@ def _upsert_user(db: Session, user_id: str, email: str, name: str) -> User:
     """Get or create user, reset monthly usage if needed."""
     user = db.query(User).filter(User.id == user_id).first()
     now = datetime.now(timezone.utc)
-    current_month = now.month
+    current_month = now.year * 100 + now.month  # e.g. 202612, so a new year resets too
 
     if not user:
         user = User(id=user_id, email=email, name=name, usage_count=0, usage_reset_month=current_month)

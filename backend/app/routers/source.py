@@ -14,6 +14,7 @@ from pipelines.midi_analyzer import analyze_midi
 from database import DATA_DIR, get_db, SessionLocal, User, Generation
 from middleware.auth import get_current_user
 from .jobs import set_job, update_job, try_start, queue_position
+import cost_guard
 
 router = APIRouter()
 UPLOAD_DIR = Path("/tmp/voxmidi")
@@ -56,6 +57,7 @@ async def extract_source(
 
     if current_user.usage_count >= current_user.usage_limit:
         raise HTTPException(status_code=429, detail=f"Monthly limit of {current_user.usage_limit} reached")
+    cost_guard.charge(current_user.id, "stems_cloud", real=os.environ.get("SEPARATOR_PROVIDER", "mock") == "api")
 
     job_id = str(uuid.uuid4())[:8]
 

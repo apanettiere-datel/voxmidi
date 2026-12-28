@@ -24,6 +24,7 @@ from pipelines.composer import (
     compose, write_track, read_prompt, parse_key, parse_chord, normalize_groove,
 )
 from .generate import UPLOAD_DIR
+import cost_guard
 
 router = APIRouter()
 
@@ -407,6 +408,7 @@ async def studio_ai_drums(
         db.commit()
         if result.rowcount != 1:
             raise HTTPException(status_code=429, detail=f"Monthly limit of {current_user.usage_limit} songs reached")
+        cost_guard.charge(current_user.id, "drums_ai")
 
     job_id = str(uuid.uuid4())[:8]
     set_job(job_id, {"status": "queued", "progress": 0})
@@ -598,6 +600,7 @@ async def studio_ask_ai(
     }
     if scope:
         song["scope"] = scope
+    cost_guard.charge(current_user.id, "ask")
     try:
         data = await ask_claude(song, req.text)
         result = validate_changes(data, song["tracks"], max_beat, scope)
@@ -627,6 +630,7 @@ async def studio_song_ai(
     if provider_name() != "claude":
         raise HTTPException(status_code=503, detail="AI compose is not set up on this server")
     req = await _parse(request, SongAiRequest)
+    cost_guard.charge(current_user.id, "song_ai")
     try:
         song = validate_song(await compose_song(req.brief))
     except ComposerError as exc:
@@ -761,10 +765,11 @@ async def studio_song_generate(
     req = await _parse(request, SongGenerateRequest)
     # No key configured just yields a placeholder (provider "mock"), same as the
     # local engines; the client shows a "no key" note from the provider field.
+    provider = eleven_provider() if req.provider == "eleven" else music_provider_name()
+    cost_guard.charge(current_user.id, "song", real=provider != "mock")
     job_id = str(uuid.uuid4())[:8]
     set_job(job_id, {"status": "queued", "progress": 0})
     started = try_start(job_id, _run_song_generate, (job_id, req.model_dump(), current_user.id))
-    provider = eleven_provider() if req.provider == "eleven" else music_provider_name()
     return {"job_id": job_id, "status": "processing" if started else "queued", "provider": provider}
 
 
@@ -808,11 +813,13 @@ async def studio_generate_part(
     current_user: User = Depends(get_current_user),
 ):
     """Generate one instrument or vocal part from a prompt. With ref_song_id, the
-    part is conditioned on an earlier one so it fits. Free: no usage is counted."""
+    part is conditioned on an earlier one so it fits. Not counted toward the
+    monthly song limit, but a live provider counts toward the daily AI limit."""
     from pipelines.eleven_music import provider_name
     from .jobs import set_job, try_start
 
     req = await _parse(request, GeneratePartRequest)
+    cost_guard.charge(current_user.id, "part", real=provider_name() != "mock")
     job_id = str(uuid.uuid4())[:8]
     set_job(job_id, {"status": "queued", "progress": 0})
     started = try_start(job_id, _run_generate_part, (job_id, req.model_dump(), current_user.id))
@@ -895,6 +902,7 @@ async def studio_real_part(
         db.commit()
         if result.rowcount != 1:
             raise HTTPException(status_code=429, detail=f"Monthly limit of {current_user.usage_limit} songs reached")
+        cost_guard.charge(current_user.id, "real")
 
     job_id = str(uuid.uuid4())[:8]
     set_job(job_id, {"status": "queued", "progress": 0})
