@@ -4,6 +4,7 @@ import { CheckIcon, InformationCircleIcon } from '@heroicons/react/20/solid'
 import { useStudio } from '@/lib/studio/StudioContext'
 import { engine, renderMix } from '@/lib/studio/engine'
 import { trackMidi, wavBytes, wavSize, zip, download, formatBytes } from '@/lib/studio/files'
+import { masterBuffer, STREAMING_TARGET, PEAK_CEILING } from '@/lib/studio/master'
 import { slug, totalBars, colorOf, BEATS_PER_BAR } from '@/lib/studio/project'
 
 function Box({ on }) {
@@ -49,6 +50,7 @@ export default function ExportDialog({ onClose }) {
 
   const [sel, setSel] = useState(() => Object.fromEntries(rows.map((r) => [r.id, true])))
   const [history, setHistory] = useState(true)
+  const [master, setMaster] = useState(true)
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState(null)
 
@@ -57,6 +59,7 @@ export default function ExportDialog({ onClose }) {
 
   async function doExport() {
     setError(null)
+    let mastered = null
     try {
       const files = []
       for (const r of chosen) {
@@ -68,7 +71,14 @@ export default function ExportDialog({ onClose }) {
         const p = r.id === 'mix'
           ? project
           : { ...project, tracks: project.tracks.map((t) => ({ ...t, mute: false, solo: t.id === r.id })) }
-        files.push({ name: r.file, bytes: wavBytes(await renderMix(p, engine.takes)) })
+        let buffer = await renderMix(p, engine.takes)
+        if (r.id === 'mix' && master) {
+          setBusy('Mastering the mix…')
+          await new Promise((ok) => setTimeout(ok, 0)) // let the note show before the work
+          buffer = masterBuffer(buffer)
+          mastered = buffer.loudness
+        }
+        files.push({ name: r.file, bytes: wavBytes(buffer) })
       }
       if (history) {
         const { tracks, ...rest } = project
@@ -81,7 +91,7 @@ export default function ExportDialog({ onClose }) {
       }
       setBusy('Packing…')
       download(zip(files), `${name}.zip`)
-      toast(`Exported ${files.length} files`)
+      toast(mastered != null && Number.isFinite(mastered) ? `Exported ${files.length} files, mix mastered to ${Math.round(mastered)} LUFS` : `Exported ${files.length} files`)
       onClose()
     } catch (e) {
       setError(`Export failed: ${e.message}`)
@@ -118,6 +128,14 @@ export default function ExportDialog({ onClose }) {
         </div>
 
         <div className="h-px bg-raised my-4" />
+
+        <button type="button" onClick={() => setMaster(!master)} aria-pressed={master} className="flex items-start gap-2.5 w-full rounded-lg border border-line bg-zinc-50 dark:bg-zinc-950/60 px-3 py-2.5 text-left mb-2">
+          <Box on={master} />
+          <div>
+            <div className="text-sm text-primary">Master the mix</div>
+            <div className="mt-0.5 text-xs text-faint">Evens it out to streaming loudness ({STREAMING_TARGET} LUFS) with peaks kept under {PEAK_CEILING} dB, so it sounds as loud as other songs on Spotify and YouTube. Stems and MIDI stay untouched.</div>
+          </div>
+        </button>
 
         <button type="button" onClick={() => setHistory(!history)} className="flex items-start gap-2.5 w-full rounded-lg border border-line bg-zinc-50 dark:bg-zinc-950/60 px-3 py-2.5 text-left">
           <Box on={history} />
