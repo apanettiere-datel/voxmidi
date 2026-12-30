@@ -3,6 +3,12 @@ import { suggestNextChords, chordDegree } from './theory'
 import { setBarChord } from './project'
 
 describe('next-chord suggestions', () => {
+  it('finds half-diminished chords on their degree', () => {
+    expect(chordDegree('C major', 'Bm7b5')).toBe(chordDegree('C major', 'Bdim'))
+    expect(chordDegree('C major', 'Bm7b5')).toBeGreaterThanOrEqual(0)
+    expect(chordDegree('C major', 'Bm')).toBe(-1)
+  })
+
   it('suggests the usual moves in a major key', () => {
     expect(suggestNextChords('C major', 'C')).toEqual(['F', 'G', 'Am', 'Dm'])
     expect(suggestNextChords('C major', 'G')).toEqual(['C', 'Am', 'F'])

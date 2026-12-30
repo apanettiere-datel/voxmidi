@@ -89,9 +89,10 @@ const NEXT_MINOR = { 0: [5, 3, 6, 4], 1: [4, 6, 0], 2: [5, 3, 6], 3: [4, 0, 6, 2
 export function chordDegree(keyStr, chord) {
   const c = parseChord(chord)
   if (!c) return -1
-  const minorish = c.quality.startsWith('m') && c.quality !== 'maj7'
+  const dimish = c.quality === 'dim' || c.quality === 'm7b5'
+  const minorish = !dimish && c.quality.startsWith('m') && c.quality !== 'maj7'
   const list = diatonicChords(keyStr).map(parseChord)
-  const exact = list.findIndex((d) => d.root === c.root && (d.quality === 'm') === minorish && (d.quality === 'dim') === (c.quality === 'dim' || c.quality === 'm7b5'))
+  const exact = list.findIndex((d) => d.root === c.root && (d.quality === 'm') === minorish && (d.quality === 'dim') === dimish)
   return exact
 }
 

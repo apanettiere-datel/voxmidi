@@ -38,7 +38,7 @@ export default function KeysControl({ track, onRecorded }) {
   // Computer keyboard
   useEffect(() => {
     if (!on) return
-    const held = new Set()
+    const held = new Map() // key -> the pitch it started, so an octave change mid-note can't leave it hanging
     const typing = (e) => ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName) || e.metaKey || e.ctrlKey || e.altKey
     function down(e) {
       if (typing(e)) return
@@ -52,15 +52,15 @@ export default function KeysControl({ track, onRecorded }) {
       if (p == null) return
       e.preventDefault()
       if (e.repeat || held.has(k)) return
-      held.add(k)
+      held.set(k, p)
       noteOn(p, 96)
     }
     function up(e) {
       const k = e.key.toLowerCase()
       if (!held.has(k)) return
+      const p = held.get(k)
       held.delete(k)
-      const p = pitchForKey(k, live.current.octave)
-      if (p != null) noteOff(p)
+      noteOff(p)
     }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
