@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { SparklesIcon, MicrophoneIcon, Squares2X2Icon, ChevronRightIcon, ChevronDownIcon } from '@heroicons/react/20/solid'
+import { SparklesIcon, MicrophoneIcon, Squares2X2Icon, MusicalNoteIcon, ChevronRightIcon, ChevronDownIcon } from '@heroicons/react/20/solid'
 import { Button } from '@/components/catalyst/button'
 import { useStudio } from '@/lib/studio/StudioContext'
 import { ALL_KEYS } from '@/lib/studio/theory'
 import { SECTION_COLORS, TRACK_COLORS } from '@/lib/studio/project'
+import { projectFromMidiBytes } from '@/lib/studio/importMidi'
 import { StepLabel, Pill, Callout, ToolCard, panel } from '@/components/voxmidi/studio/ui'
 
 const GENRES = ['Lo-fi', 'Trap', 'Indie rock', 'Synthwave', 'R&B', 'Drill', 'House', 'Folk', 'Ambient', 'Jazz']
@@ -282,8 +283,36 @@ export default function DescribePage() {
           <ToolCard icon={SparklesIcon} title="Describe a beat" sub="Text to a full arrangement" active />
           <ToolCard icon={MicrophoneIcon} title="Record a riff" sub="Guitar or keys through your mic" onClick={() => navigate('/record')} />
           <ToolCard icon={Squares2X2Icon} title="Tap a groove" sub="Tap pads or beatbox it" onClick={() => navigate('/tap')} />
+          <OpenMidiCard />
         </div>
       </section>
     </div>
+  )
+}
+
+// Open a .mid from a DAW, BandLab or anywhere else as a new song in the studio
+function OpenMidiCard() {
+  const navigate = useNavigate()
+  const { project, importProject, toast } = useStudio()
+  const input = useRef(null)
+
+  async function open(file) {
+    if (!file) return
+    if (project && !project.dbId && !window.confirm('Replace the song that is open in the studio? Save it from the song menu first if you want to keep it.')) return
+    try {
+      const p = projectFromMidiBytes(new Uint8Array(await file.arrayBuffer()), { name: file.name.replace(/\.midi?$/i, '').slice(0, 40) || 'Imported song' })
+      importProject(p)
+      toast?.(`Opened ${p.name} in the studio`)
+      navigate('/song')
+    } catch (e) {
+      toast?.(e?.message === 'This MIDI file has no notes.' ? e.message : `Couldn't read ${file.name} as MIDI`)
+    }
+  }
+
+  return (
+    <>
+      <ToolCard icon={MusicalNoteIcon} title="Open a MIDI file" sub="From a DAW, BandLab or anywhere" onClick={() => input.current.click()} />
+      <input ref={input} type="file" accept=".mid,.midi,audio/midi" aria-label="Open a MIDI file" className="hidden" onChange={(e) => { open(e.target.files[0]); e.target.value = '' }} />
+    </>
   )
 }

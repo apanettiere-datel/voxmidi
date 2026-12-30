@@ -1,7 +1,7 @@
 // Turn any MIDI file (Song Generator, Jam, Beatbox, MIDI Workshop, Library) into
 // a studio project, so results from the older tools open in the studio.
 import { Midi } from '@tonejs/midi'
-import { fromServer, BEATS_PER_BAR, projectName } from './project'
+import { fromServer, BEATS_PER_BAR, projectName, makeTrack } from './project'
 
 const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
 
@@ -106,4 +106,65 @@ export async function projectFromMidiUrl(url, fetchFn, meta = {}) {
   const res = await fetchFn(url)
   if (!res.ok) throw new Error(`Couldn't load the MIDI (${res.status})`)
   return projectFromMidiBytes(new Uint8Array(await res.arrayBuffer()), meta)
+}
+
+// ─── Adding a MIDI file to the song that's open ──────────────────────────────
+
+export const isMidiFile = (f) => /\.midi?$/i.test(f?.name || '') || /midi/.test(f?.type || '')
+
+// A file's tracks with times in beats, read from its ticks, so the parts land on
+// the song's grid whatever tempo the file was saved at.
+export function midiTracksInBeats(bytes) {
+  const midi = new Midi(bytes)
+  const ppq = midi.header.ppq || 480
+  return {
+    tempo: midi.header.tempos[0]?.bpm || null,
+    tracks: midi.tracks
+      .filter((t) => t.notes.length)
+      .map((t) => ({
+        name: (t.name || '').trim(),
+        program: t.instrument.number,
+        percussion: t.instrument.percussion || t.channel === 9,
+        notes: t.notes.map((n) => ({
+          p: n.midi,
+          t: n.ticks / ppq,
+          d: Math.max(0.05, n.durationTicks / ppq),
+          v: Math.max(1, Math.min(127, Math.round(n.velocity * 127))),
+        })),
+      })),
+  }
+}
+
+function roleOfImported(t) {
+  if (t.percussion) return 'drums'
+  if (t.program >= 32 && t.program <= 39) return 'bass'
+  const starts = new Map()
+  for (const n of t.notes) { const k = Math.round(n.t * 8); starts.set(k, (starts.get(k) || 0) + 1) }
+  const together = [...starts.values()].filter((c) => c > 1).reduce((a, c) => a + c, 0)
+  return together > t.notes.length * 0.3 ? 'chords' : 'melody'
+}
+
+// Each track of the file becomes a new MIDI track, starting at atBeat. Notes past
+// the song's end are dropped. Returns the new project and what happened.
+export function addMidiToProject(project, bytes, atBeat, maxBeat) {
+  const { tempo, tracks } = midiTracksInBeats(bytes)
+  if (!tracks.length) throw new Error('This MIDI file has no notes.')
+  let next = project
+  const added = []
+  let cut = false
+  tracks.forEach((src, i) => {
+    const role = roleOfImported(src)
+    const base = makeTrack(next, role)
+    const notes = src.notes
+      .map((n) => ({ ...n, t: n.t + atBeat }))
+      .filter((n) => n.t < maxBeat)
+      .map((n) => ({ ...n, d: Math.min(n.d, maxBeat - n.t) }))
+    if (notes.length < src.notes.length) cut = true
+    if (!notes.length) return
+    const track = { ...base, id: `${base.id}-${i}`, name: src.name.slice(0, 40) || base.name, notes }
+    next = { ...next, tracks: [...next.tracks, track] }
+    added.push(track)
+  })
+  if (!added.length) throw new Error('All of its notes fall after the end of the song.')
+  return { project: next, added, cut, fileTempo: tempo }
 }

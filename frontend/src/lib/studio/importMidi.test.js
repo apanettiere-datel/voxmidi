@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { Midi } from '@tonejs/midi'
-import { projectFromMidiBytes, projectFromTracks, guessChord } from './importMidi'
+import { projectFromMidiBytes, projectFromTracks, guessChord, addMidiToProject, isMidiFile } from './importMidi'
 
 function midiBytes() {
   const m = new Midi()
@@ -46,5 +46,41 @@ describe('importing MIDI into the studio', () => {
   it('guesses triads', () => {
     const w = new Array(12).fill(0); w[9] = 1; w[0] = 1; w[4] = 1
     expect(guessChord(w)).toBe('Am')
+  })
+})
+
+describe('adding a MIDI file to the open song', () => {
+  const song = () => projectFromTracks({ tracks: [{ name: 'Keys', program: 0, notes: [{ pitch: 60, start: 0, end: 1, velocity: 90 }] }], tempo: 120, name: 'Mine' })
+
+  it('adds each track at the cursor in beats, whatever tempo the file used', () => {
+    const p = song()
+    const before = p.tracks.length
+    const { project, added, cut, fileTempo } = addMidiToProject(p, midiBytes(), 8, 64)
+    expect(fileTempo).toBe(100)
+    expect(added.map((t) => t.role)).toEqual(['drums', 'bass', 'chords'])
+    expect(project.tracks).toHaveLength(before + 3)
+    expect(new Set(project.tracks.map((t) => t.id)).size).toBe(project.tracks.length) // ids stay unique
+    const drums = added[0]
+    expect(drums.notes[0].t).toBeCloseTo(8, 3) // first hit at the cursor
+    expect(drums.notes[1].t).toBeCloseTo(9, 3) // one beat later, not one second
+    expect(drums.name).toBe('Drums')
+    expect(cut).toBe(false)
+    expect(p.tracks).toHaveLength(before) // the original project is left as it was
+  })
+
+  it('leaves out notes past the song end and says so', () => {
+    const { added, cut } = addMidiToProject(song(), midiBytes(), 60, 64)
+    expect(cut).toBe(true)
+    for (const t of added) for (const n of t.notes) expect(n.t + n.d).toBeLessThanOrEqual(64 + 1e-9)
+  })
+
+  it('refuses a file with no notes', () => {
+    expect(() => addMidiToProject(song(), new Midi().toArray(), 0, 64)).toThrow(/no notes/)
+  })
+
+  it('knows a MIDI file by name or type', () => {
+    expect(isMidiFile({ name: 'beat.MID' })).toBe(true)
+    expect(isMidiFile({ name: 'x', type: 'audio/midi' })).toBe(true)
+    expect(isMidiFile({ name: 'take.wav', type: 'audio/wav' })).toBe(false)
   })
 })

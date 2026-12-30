@@ -22,6 +22,7 @@ import {
   totalBars, songEndBeats, sectionRanges, reorderSections, duplicateSection, removeSection, appendSection, updateTrack,
   colorOf, soundsOf, isDrums, isAiTrack, makeTrack, trackById,
 } from '@/lib/studio/project'
+import { addMidiToProject, isMidiFile } from '@/lib/studio/importMidi'
 import { clearRange, copyRange, pasteInto, splitAt, trimClip, clipEnd, snapTo, newId } from '@/lib/studio/edit'
 
 const RH = 72        // track row height (fits name, sound and mute/solo/volume rows)
@@ -427,9 +428,25 @@ function SongTimeline() {
 
   // ── Import audio (button or drag and drop) ─────────────────────────────────
 
+  async function importMidi(file, at) {
+    try {
+      const { project: next, added, cut, fileTempo } = addMidiToProject(project, new Uint8Array(await file.arrayBuffer()), at, maxBeat)
+      setProject(() => next, { what: `Imported ${file.name}` })
+      setSelTrack(added[0].id)
+      const parts = [`${added.length === 1 ? added[0].name : `${added.length} tracks`} added at ${fmtPos(at)}`]
+      if (fileTempo && Math.abs(fileTempo - project.tempo) >= 1) parts.push(`playing at this song's ${project.tempo} BPM`)
+      if (cut) parts.push('notes past the song end were left out')
+      toast(parts.join(', '))
+    } catch (e) {
+      toast(/^(This MIDI|All of)/.test(e?.message || '') ? e.message : `Couldn't read ${file.name} as MIDI`)
+    }
+  }
+
   async function importFiles(files, at = cursor, onTrackId = null) {
+    const midiFile = [...files].find(isMidiFile)
+    if (midiFile) { await importMidi(midiFile, Math.max(0, Math.min(at, maxBeat - 0.25))); return }
     const file = [...files].find((f) => f.type.startsWith('audio/') || /\.(wav|mp3|m4a|aac|ogg|flac|webm)$/i.test(f.name))
-    if (!file) { toast('That file is not audio'); return }
+    if (!file) { toast('That file is not audio or MIDI'); return }
     if (file.size > 100 * 1024 * 1024) { toast('Keep imports under 100 MB'); return }
     let buffer
     try {
@@ -564,8 +581,8 @@ function SongTimeline() {
         <button type="button" className={tool} onClick={duplicate} disabled={!tg} title="Duplicate right after (Ctrl+D)"><DocumentDuplicateIcon className="size-3.5" /><span className="max-sm:sr-only">Duplicate</span></button>
         <button type="button" className={tool} onClick={() => del()} disabled={!tg} title="Delete (Del)"><TrashIcon className="size-3.5" /><span className="max-sm:sr-only">Delete</span></button>
         <span className="mx-1 h-4 w-px bg-line" />
-        <button type="button" className={tool} onClick={() => fileInput.current.click()} title="Import an audio file at the cursor, or drop one on a lane"><ArrowUpTrayIcon className="size-3.5" />Import audio</button>
-        <input ref={fileInput} type="file" accept="audio/*" className="hidden" onChange={(e) => { e.target.files.length && importFiles(e.target.files); e.target.value = '' }} />
+        <button type="button" className={tool} onClick={() => fileInput.current.click()} title="Import an audio or MIDI file at the cursor, or drop one on a lane"><ArrowUpTrayIcon className="size-3.5" />Import</button>
+        <input ref={fileInput} type="file" accept="audio/*,.mid,.midi,audio/midi" aria-label="Import an audio or MIDI file" className="hidden" onChange={(e) => { e.target.files.length && importFiles(e.target.files); e.target.value = '' }} />
         <div className="relative">
           <button type="button" className={tool} onClick={() => setAddOpen((v) => !v)} aria-expanded={addOpen}><PlusIcon className="size-3.5" />Add track</button>
           {addOpen && (

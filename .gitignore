@@ -34,3 +34,6 @@ frontend/vite.config.js.timestamp-*
 
 # nginx secret for the Cloudflare Pages proxy (written by scripts/deploy-workstation.sh)
 nginx/keys/
+
+# Test fixtures are small and part of the tests
+!frontend/e2e/fixtures/*
