@@ -1,0 +1,22 @@
+{
+  "name": "VoxMIDI",
+  "short_name": "VoxMIDI",
+  "description": "Hum, play or describe an idea and VoxMIDI writes the parts around it.",
+  "start_url": "/describe",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0c12",
+  "theme_color": "#0a0c12",
+  "categories": ["music", "entertainment"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Describe a beat", "url": "/describe" },
+    { "name": "Record a riff", "url": "/record" },
+    { "name": "Library", "url": "/library" }
+  ]
+}
