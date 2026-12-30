@@ -51,7 +51,8 @@ export default function AudioSettingsPage() {
   // Device names only show once the page may use the microphone
   async function allow() {
     try {
-      const { channels: n } = await rig.start(audio)
+      const { channels: n, superseded } = await rig.start(audio)
+      if (superseded) return
       setChannels(n)
       setError('')
       await refresh()
@@ -68,6 +69,8 @@ export default function AudioSettingsPage() {
       const ms = rig.open ? await measureLatency(engine.context(), rig.source, engine.master) : null
       if (ms != null) { setLatency(ms); toast(`Delay measured: ${ms} ms. Takes now line up by that much.`) }
       else toast("Didn't hear the clicks. Turn the speakers up or hold the mic near them, then try again.")
+    } catch (e) {
+      setError(inputErrorMessage(e))
     } finally {
       setMeasuring(false)
     }
@@ -114,12 +117,12 @@ export default function AudioSettingsPage() {
           <div className="flex items-center gap-2"><Toggle on={audio.stereo} onChange={(v) => setAudio({ stereo: v })} label="Record both inputs" /><span className="text-xs text-faint">{audio.stereo ? 'On' : 'Off: one channel only'}</span></div>
         </Row>
         <Row label="Sample rate" htmlFor="audio-rate" hint="Match what the Scarlett is set to in Focusrite Control (48 kHz is a good choice).">
-          <select id="audio-rate" value={String(audio.sampleRate)} onChange={(e) => setAudio({ sampleRate: e.target.value === 'auto' ? 'auto' : Number(e.target.value) })} className={field}>
+          <select id="audio-rate" value={String(audio.sampleRate)} onChange={(e) => { setAudio({ sampleRate: e.target.value === 'auto' ? 'auto' : Number(e.target.value) }); setChannels(null) }} className={field}>
             {SAMPLE_RATES.map(([v, l]) => <option key={v} value={String(v)}>{l}</option>)}
           </select>
         </Row>
         <Row label="Buffer" htmlFor="audio-buffer" hint="Smaller means less delay when you hear yourself. Go bigger if you hear crackles.">
-          <select id="audio-buffer" value={audio.latency} onChange={(e) => setAudio({ latency: e.target.value })} className={field}>
+          <select id="audio-buffer" value={audio.latency} onChange={(e) => { setAudio({ latency: e.target.value }); setChannels(null) }} className={field}>
             {BUFFERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
           {reported != null && <p className="text-xs text-faint">Playback delay reported by the browser: {reported} ms</p>}

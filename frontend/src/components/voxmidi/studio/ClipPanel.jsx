@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import clsx from 'clsx'
 import { useStudio } from '@/lib/studio/StudioContext'
 import { updateTrack } from '@/lib/studio/project'
@@ -6,7 +7,10 @@ import { updateTrack } from '@/lib/studio/project'
 // plays when it was recorded in loop mode
 export default function ClipPanel({ trackId, clip, takeById }) {
   const { setProject } = useStudio()
-  const set = (patch, what) => setProject((p) => updateTrack(p, trackId, (t) => ({ clips: t.clips.map((c) => (c.id === clip.id ? { ...c, ...patch } : c)) })), { what })
+  // One drag of a slider is one undo step, not one per pixel
+  const fresh = useRef(true)
+  const set = (patch, what, undoable = true) => setProject((p) => updateTrack(p, trackId, (t) => ({ clips: t.clips.map((c) => (c.id === clip.id ? { ...c, ...patch } : c)) })), { undoable, what: undoable ? what : undefined })
+  const settle = () => { fresh.current = true }
   const maxFade = Math.max(0.1, Math.min(8, clip.duration / 2))
   const takeIds = clip.takes || []
   const name = takeById[clip.takeId]?.name || 'Recording'
@@ -14,7 +18,8 @@ export default function ClipPanel({ trackId, clip, takeById }) {
     <label className="flex items-center gap-1.5 text-xs text-muted">
       {label}
       <input type="range" min={min} max={max} step={step} value={clip[key] || 0} aria-label={label}
-        onChange={(e) => set({ [key]: e.target.valueAsNumber }, `${label} on ${name}`)} className="w-24" />
+        onChange={(e) => { set({ [key]: e.target.valueAsNumber }, `${label} on ${name}`, fresh.current); fresh.current = false }}
+        onPointerUp={settle} onKeyUp={settle} onBlur={settle} className="w-24" />
       <span className="font-mono tabular-nums text-faint w-12">{fmt(clip[key] || 0)}</span>
     </label>
   )
@@ -31,7 +36,7 @@ export default function ClipPanel({ trackId, clip, takeById }) {
             const t = takeById[id]
             return (
               <button key={id} type="button" disabled={!t} aria-pressed={clip.takeId === id}
-                onClick={() => set({ takeId: id, duration: t.duration, offset: 0 }, `Picked take ${i + 1} on ${name}`)}
+                onClick={() => set(pickTake(clip, takeById[clip.takeId], t), `Picked take ${i + 1} on ${name}`)}
                 className={clsx('rounded-md px-2 py-0.5 text-xs font-mono border', clip.takeId === id ? 'border-accent text-accent-text bg-accent-surface' : 'border-line-strong text-body hover:bg-raised')}>
                 {i + 1}
               </button>
@@ -41,4 +46,14 @@ export default function ClipPanel({ trackId, clip, takeById }) {
       )}
     </div>
   )
+}
+
+// Swap the take under a clip. A whole take is swapped for the whole new one;
+// a clip that was split or trimmed keeps its window into the take, so the
+// halves of a split stay where they are.
+export function pickTake(clip, current, next) {
+  const whole = clip.offset <= 1e-3 && current && clip.duration >= current.duration - 1e-3
+  if (whole) return { takeId: next.id, offset: 0, duration: next.duration }
+  const offset = Math.min(clip.offset, Math.max(0, next.duration - 0.05))
+  return { takeId: next.id, offset, duration: Math.max(0.05, Math.min(clip.duration, next.duration - offset)) }
 }

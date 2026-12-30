@@ -5,25 +5,37 @@ import { micOn, micOff } from '@/lib/audioSession'
 
 const WORKLET = `
 class VoxCapture extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = []; this.len = 0; this.start = null; this.n = 0 }
+  constructor() {
+    super(); this.buf = []; this.len = 0; this.start = null; this.n = 0; this.empty = 0; this.done = false
+    // 'flush' sends whatever is still buffered, then a done marker, so the
+    // last moments of a take aren't lost when recording stops
+    this.port.onmessage = (e) => { if (e.data === 'flush') { this.send(); this.port.postMessage({ done: true }); this.done = true } }
+  }
+  send() {
+    if (!this.len) return
+    const n = this.buf[0].length
+    const out = Array.from({ length: n }, () => new Float32Array(this.len))
+    let o = 0
+    for (const b of this.buf) { for (let c = 0; c < n; c++) out[c].set(b[c] || b[0], o); o += b[0].length }
+    this.port.postMessage({ start: this.start, data: out }, out.map((x) => x.buffer))
+    this.buf = []; this.len = 0; this.start = null
+  }
   process(inputs) {
+    if (this.done) return false
     let chans = inputs[0]
     // Chrome sometimes hands over a block with no input just after the node is
     // connected. Once recording has begun, keep time with silence instead of
-    // skipping it, so every later sample stays on its beat.
-    if ((!chans || !chans.length) && this.n) chans = Array.from({ length: this.n }, () => new Float32Array(128))
+    // skipping it, so every later sample stays on its beat. After about a
+    // second with no input at all the source is gone: stop filling.
+    if (!chans || !chans.length) {
+      this.empty++
+      if (this.n && this.empty < 375) chans = Array.from({ length: this.n }, () => new Float32Array(128))
+    } else this.empty = 0
     if (chans && chans.length) {
       if (!this.n) this.n = chans.length
       if (this.start === null) this.start = currentTime
       this.buf.push(chans.map((c) => c.slice(0))); this.len += chans[0].length
-      if (this.len >= 4096) {
-        const n = this.buf[0].length
-        const out = Array.from({ length: n }, () => new Float32Array(this.len))
-        let o = 0
-        for (const b of this.buf) { for (let c = 0; c < n; c++) out[c].set(b[c] || b[0], o); o += b[0].length }
-        this.port.postMessage({ start: this.start, data: out }, out.map((x) => x.buffer))
-        this.buf = []; this.len = 0; this.start = null
-      }
+      if (this.len >= 4096) this.send()
     }
     return true
   }
@@ -103,25 +115,36 @@ export async function startCapture(ctx, source, channels = 1) {
   node.connect(sink)
   sink.connect(ctx.destination)
   const chunks = []
-  node.port.onmessage = (e) => chunks.push(e.data)
+  let finished = null
+  const done = new Promise((resolve) => { finished = resolve })
+  node.port.onmessage = (e) => { if (e.data?.done) finished(); else chunks.push(e.data) }
+  let stopped = null
   return {
+    // Async: waits for the recorder to hand over its last partial block.
+    // Safe to call more than once, and after the input went away.
     stop() {
-      source.disconnect(node)
-      node.disconnect()
-      sink.disconnect()
-      node.port.onmessage = null
-      if (!chunks.length) return { channels: [new Float32Array(0)], samples: new Float32Array(0), startTime: ctx.currentTime, sampleRate: ctx.sampleRate }
-      const startTime = chunks[0].start
-      const n = chunks[0].data.length
-      const at = (c) => Math.max(0, Math.round((c.start - startTime) * ctx.sampleRate))
-      // Long enough for the last chunk where its timestamp puts it, so a gap
-      // earlier on can't push the end of the take off the buffer
-      const total = Math.max(...chunks.map((c) => at(c) + c.data[0].length))
-      const out = Array.from({ length: n }, () => new Float32Array(total))
-      // Place each chunk by its own timestamp so a dropped block can't shift later audio
-      for (const c of chunks) for (let k = 0; k < n; k++) out[k].set(c.data[k] || c.data[0], at(c))
-      return { channels: out, samples: out[0], startTime, sampleRate: ctx.sampleRate }
+      stopped ||= (async () => {
+        node.port.postMessage('flush')
+        await Promise.race([done, new Promise((r) => setTimeout(r, 400))])
+        for (const [a, b] of [[source, node], [node, null], [sink, null]]) { try { b ? a.disconnect(b) : a.disconnect() } catch { /* already apart */ } }
+        node.port.onmessage = null
+        return build()
+      })()
+      return stopped
     },
+  }
+  function build() {
+    if (!chunks.length) return { channels: [new Float32Array(0)], samples: new Float32Array(0), startTime: ctx.currentTime, sampleRate: ctx.sampleRate }
+    const startTime = chunks[0].start
+    const n = chunks[0].data.length
+    const at = (c) => Math.max(0, Math.round((c.start - startTime) * ctx.sampleRate))
+    // Long enough for the last chunk where its timestamp puts it, so a gap
+    // earlier on can't push the end of the take off the buffer
+    const total = chunks.reduce((m, c) => Math.max(m, at(c) + c.data[0].length), 0)
+    const out = Array.from({ length: n }, () => new Float32Array(total))
+    // Place each chunk by its own timestamp so a dropped block can't shift later audio
+    for (const c of chunks) for (let k = 0; k < n; k++) out[k].set(c.data[k] || c.data[0], at(c))
+    return { channels: out, samples: out[0], startTime, sampleRate: ctx.sampleRate }
   }
 }
 
@@ -140,7 +163,7 @@ export async function measureLatency(ctx, source, out = ctx.destination) {
     o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.05)
   }
   await new Promise((r) => setTimeout(r, (t0 - ctx.currentTime + 2.1) * 1000))
-  const { samples, startTime, sampleRate } = cap.stop()
+  const { samples, startTime, sampleRate } = await cap.stop()
   const idx = (t) => Math.round((t - startTime) * sampleRate)
 
   // Noise floor from the quiet stretch before the first click

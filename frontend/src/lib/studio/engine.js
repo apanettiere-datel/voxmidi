@@ -358,6 +358,7 @@ export class Engine {
     this.playing = false
     this.listeners = new Set()
     this.takes = new Map() // takeId -> AudioBuffer
+    this.closeListeners = new Set() // told before configure() closes the context
   }
 
   // Audio settings: { latencyHint, sampleRate } for the context and an output
@@ -366,6 +367,7 @@ export class Engine {
     const key = JSON.stringify(options)
     if (this.ctx && this.optionsKey !== key) {
       this.stop()
+      for (const fn of this.closeListeners) fn()
       this.ctx.close?.()
       this.ctx = null
     }
@@ -419,8 +421,16 @@ export class Engine {
     return this.loop ? [this.loop[0], Math.min(this.loop[1], end)] : [0, end]
   }
 
-  beatAt(time) {
+  // Where the scheduler is: before the loop's seam this is still below `lo`
+  rawBeat(time) {
     return (time - this.startCtx) / this.spb + this.startBeat
+  }
+
+  // Where the listener is. Just before a loop seam the next pass is already
+  // scheduled, but what plays is still the end of the last one.
+  beatAt(time) {
+    if (this.prevLoopEnd != null && time < this.startCtx) return this.prevLoopEnd - (this.startCtx - time) / this.spb
+    return this.rawBeat(time)
   }
 
   // opts: { from, loop: [lo, hi] | null, metronome, onEnd }
@@ -435,6 +445,7 @@ export class Engine {
     const [lo] = this.range()
     this.startBeat = opts.from ?? lo
     this.startCtx = (opts.at ?? ctx.currentTime) + 0.06
+    this.prevLoopEnd = null
     this.schedTo = this.startBeat
     this.sources = []
     this.playing = true
@@ -449,7 +460,7 @@ export class Engine {
     const p = this.project
     const ctx = this.ctx
     const [lo, hi] = this.range()
-    const now = this.beatAt(ctx.currentTime)
+    const now = this.rawBeat(ctx.currentTime)
     const end = Math.min(now + 0.35 / this.spb, hi)
     if (this.schedTo < end) {
       const from = this.schedTo
@@ -475,16 +486,20 @@ export class Engine {
       if (this.metronome) for (let b = Math.ceil(from); b < end; b++) this.voices.click(at(b), b % 4 === 0)
       this.schedTo = end
     }
-    if (now >= hi - 0.02) {
-      if (this.loop) {
-        this.startCtx = ctx.currentTime + 0.02
+    if (this.loop) {
+      // Everything up to the loop end is scheduled: carry on from the start,
+      // timed off the exact seam so every pass is the same length to the
+      // sample (loop recording cuts its takes at those lengths)
+      if (this.schedTo >= hi - 1e-9 && hi > lo) {
+        this.startCtx += (hi - this.startBeat) * this.spb
+        this.prevLoopEnd = hi
         this.startBeat = lo
         this.schedTo = lo
-      } else {
-        const cb = this.onEnd
-        this.stop()
-        cb?.()
       }
+    } else if (now >= hi - 0.02) {
+      const cb = this.onEnd
+      this.stop()
+      cb?.()
     }
   }
 

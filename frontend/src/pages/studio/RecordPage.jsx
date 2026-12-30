@@ -76,10 +76,12 @@ function InputRow({ choice, route, setRoute, audioTracks, meterRef, recording })
           <option value="__new">New track</option>
           {audioTracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
-        <select value={route.fx} disabled={recording} onChange={(e) => setRoute({ fx: e.target.value })} aria-label={`Sound for ${choice.label}`}
-          className="rounded-md border border-line-strong bg-raised px-1.5 py-1 text-xs text-primary" title="Amp and effects, heard while monitoring and kept on the track">
-          {FX_PRESETS.map((f) => <option key={f.name} value={f.name}>{f.name}</option>)}
-        </select>
+        {route.dest === '__new' ? (
+          <select value={route.fx} disabled={recording} onChange={(e) => setRoute({ fx: e.target.value })} aria-label={`Sound for ${choice.label}`}
+            className="rounded-md border border-line-strong bg-raised px-1.5 py-1 text-xs text-primary" title="Amp and effects, heard while monitoring and kept on the track">
+            {FX_PRESETS.map((f) => <option key={f.name} value={f.name}>{f.name}</option>)}
+          </select>
+        ) : <span className="text-xs text-faint">with that track's sound</span>}
       </div>
       <div className="flex items-center gap-2">
         <div className="relative flex-1 h-2 rounded-full bg-raised overflow-hidden">
@@ -158,7 +160,8 @@ export default function RecordPage() {
   const range = project ? sectionRanges(project.sections)[selSection] : null
   const startBeat = range?.start ?? 0
   const audioTracks = project ? project.tracks.filter((t) => t.kind === 'audio' && t.id !== 'drumsai') : []
-  const choices = inputChoices(channels || 1).filter((c) => (stereoPair ? c.id === '1+2' : c.id !== '1+2'))
+  const pair = stereoPair && channels >= 2
+  const choices = inputChoices(channels || 1).filter((c) => (pair ? c.id === '1+2' : c.id !== '1+2'))
   const armed = choices.filter((c) => routes[c.id].armed)
   const setRoute = (id) => (patch) => setRoutes((r) => ({ ...r, [id]: { ...r[id], ...patch } }))
 
@@ -177,10 +180,13 @@ export default function RecordPage() {
     return () => { rig.onEnded = null }
   })
 
-  // Release the input when leaving the page
+  // Release the input when leaving the page. A take still running is dropped,
+  // and its recorder stopped so it doesn't keep running in the background.
   useEffect(() => () => {
     cancelAnimationFrame(raf.current)
-    clearInterval(rec.current?.clickTimer)
+    const r = rec.current
+    rec.current = null
+    if (r) { clearInterval(r.clickTimer); r.cap.stop() }
     rig.stop()
     engine.stop()
   }, [])
@@ -205,7 +211,8 @@ export default function RecordPage() {
   async function ensureInput(id = deviceId) {
     if (rig.open) return true
     try {
-      const { channels: n, deviceId: got } = await rig.start(audio, id)
+      const { channels: n, deviceId: got, superseded } = await rig.start(audio, id)
+      if (superseded) return rig.open // a newer choice of input took over
       setChannels(n)
       const inputs = await listInputs()
       setDevices(inputs)
@@ -221,18 +228,21 @@ export default function RecordPage() {
   }
 
   async function changeDevice(id) {
+    if (rec.current) return
     setDeviceId(id)
     setAudio({ inputId: id })
     rig.stop()
     await ensureInput(id)
   }
 
-  // A track object for each armed input, so monitoring goes through its sound
+  // A stand-in track for each armed input, so monitoring sounds like the take
+  // will play back: the chosen sound on a new track, or the existing track's
+  // own. Its own id, so playing the song never rebuilds the monitor's chain.
   function monitorTrack(c) {
     const r = routes[c.id]
     const existing = project && r.dest !== '__new' ? trackById(project, r.dest) : null
-    const fx = FX_PRESETS.find((f) => f.name === r.fx)?.fx
-    return { ...(existing || { id: `__monitor-${c.id}`, kind: 'audio', sound: 'Dry', vol: 80 }), fx: fx || existing?.fx }
+    if (existing) return { ...existing, id: `__monitor-${c.id}` }
+    return { id: `__monitor-${c.id}`, kind: 'audio', sound: 'Dry', vol: 80, fx: FX_PRESETS.find((f) => f.name === r.fx)?.fx }
   }
 
   // Monitoring follows the armed inputs and their sounds
@@ -281,7 +291,7 @@ export default function RecordPage() {
     clearInterval(r.clickTimer)
     engine.stop()
     const ctx = engine.context()
-    const { channels: recorded, startTime, sampleRate } = r.cap.stop()
+    const { channels: recorded, startTime, sampleRate } = await r.cap.stop()
     // Sound that reached the input at downbeat + latency was played on the downbeat
     const from = Math.max(0, Math.round((r.downbeat + (latency || 0) / 1000 - startTime) * sampleRate))
     const spb = 60 / bpm
@@ -316,7 +326,10 @@ export default function RecordPage() {
     setProject((p) => {
       let next = p
       for (const { route, metas } of placed) {
-        const last = metas[metas.length - 1]
+        // The last full pass plays; a short one cut off by Stop waits as a take
+        const passLen = r.loop ? (r.loop[1] - r.loop[0]) * spb : 0
+        const full = metas.filter((m) => m.duration >= passLen * 0.98)
+        const last = (full.length ? full : metas)[(full.length ? full : metas).length - 1]
         const clip = { id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, takeId: last.id, startBeat, offset: 0, duration: last.duration, ...(metas.length > 1 ? { takes: metas.map((m) => m.id) } : {}) }
         const fx = FX_PRESETS.find((f) => f.name === route.fx)?.fx
         let id = route.dest !== '__new' && trackById(next, route.dest) ? route.dest : null
@@ -409,6 +422,7 @@ export default function RecordPage() {
               value={deviceId}
               onChange={(e) => changeDevice(e.target.value)}
               onFocus={() => ensureInput()}
+              disabled={recording}
               className="rounded-lg border border-line-strong bg-raised px-2 py-1.5 text-sm text-primary"
             >
               {devices.length ? devices.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)

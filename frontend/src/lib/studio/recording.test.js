@@ -98,3 +98,17 @@ describe('splitting a faded clip', () => {
     expect(b.fadeIn).toBeUndefined()
   })
 })
+
+import { pickTake } from '@/components/voxmidi/studio/ClipPanel'
+describe('picking another take', () => {
+  const a = { id: 'a', duration: 2.8 }, b = { id: 'b', duration: 2.8 }, short = { id: 's', duration: 1 }
+  it('swaps a whole take for the whole new one', () => {
+    expect(pickTake({ takeId: 'a', offset: 0, duration: 2.8 }, a, short)).toEqual({ takeId: 's', offset: 0, duration: 1 })
+  })
+  it('keeps the window of a split half', () => {
+    expect(pickTake({ takeId: 'a', offset: 1.4, duration: 1.4 }, a, b)).toEqual({ takeId: 'b', offset: 1.4, duration: 1.4 })
+    const cut = pickTake({ takeId: 'a', offset: 1.4, duration: 1.4 }, a, short)
+    expect(cut.takeId).toBe('s')
+    expect(cut.offset + cut.duration).toBeLessThanOrEqual(1 + 1e-9) // stays inside the shorter take
+  })
+})

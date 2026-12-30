@@ -59,6 +59,16 @@ test('record an armed input straight onto a new track, then fade and turn it dow
   await page.locator('[data-clip]').last().dispatchEvent('pointerdown', { button: 0, clientX: 0, clientY: 0, pointerId: 1 })
   const panel = page.getByRole('region', { name: 'Selected recording' })
   await expect(panel).toBeVisible()
+  // Dragging a slider is one undo step, however far it moves
+  const fade = panel.getByLabel('Fade out')
+  const fb = await fade.boundingBox()
+  await page.mouse.move(fb.x + 2, fb.y + fb.height / 2)
+  await page.mouse.down()
+  for (let i = 1; i <= 8; i++) await page.mouse.move(fb.x + 2 + i * (fb.width / 10), fb.y + fb.height / 2)
+  await page.mouse.up()
+  await expect.poll(async () => (await project(page)).tracks.at(-1).clips[0].fadeOut || 0).toBeGreaterThan(0)
+  const steps = (await project(page)).history.filter((h) => /^Fade out/.test(h.what))
+  expect(steps).toHaveLength(1)
   await panel.getByLabel('Fade in').fill('0.5')
   await panel.getByLabel('Clip volume').fill('-6')
   await expect.poll(async () => (await project(page)).tracks.at(-1).clips[0]).toMatchObject({ fadeIn: 0.5, gain: -6 })
@@ -83,11 +93,13 @@ test('loop recording keeps each pass as a take to pick from', async ({ page }) =
   await expect.poll(async () => (await rec())?.clips?.length).toBe(1)
   const clip = (await rec()).clips[0]
   expect(clip.takes.length).toBeGreaterThanOrEqual(2)
-  expect(clip.takeId).toBe(clip.takes.at(-1)) // the last pass plays
   // Every full pass is exactly one section long (1 bar here), so they swap cleanly
   const spb = 60 / (await project(page)).tempo
   const lengths = await page.evaluate((ids) => ids.map((id) => window.__voxmidi.engine.takes.get(id).duration), clip.takes)
   for (const d of lengths.slice(0, -1)) expect(Math.abs(d - 4 * spb)).toBeLessThan(0.01)
+  // The last full pass plays; a short one cut off by Stop only waits as a take
+  const fullIds = clip.takes.filter((_, i) => lengths[i] >= 4 * spb * 0.98)
+  expect(clip.takeId).toBe(fullIds.at(-1))
 
   await go(page, '/song')
   await page.locator('[data-clip]').last().dispatchEvent('pointerdown', { button: 0, clientX: 0, clientY: 0, pointerId: 1 })

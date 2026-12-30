@@ -11,15 +11,41 @@ export class InputRig {
     this.stream = null
     this.channels = 0
     this.monitors = []
+    this.gen = 0
+    this.starting = null
+    // A new audio context (sample rate or buffer changed) can't use this one's nodes
+    engine.closeListeners.add(() => this.stop())
   }
 
   get open() { return !!this.stream }
 
-  async start(settings, deviceId = settings.inputId) {
+  // Two quick calls (a double click, or focus then change) share one opening,
+  // and a newer device choice wins over an older one still opening
+  start(settings, deviceId = settings.inputId) {
+    const id = deviceId || ''
+    if (this.starting && this.startingId === id) return this.starting
+    this.startingId = id
+    const p = this.open_(settings, deviceId).finally(() => { if (this.starting === p) this.starting = null })
+    this.starting = p
+    return p
+  }
+
+  async open_(settings, deviceId) {
     this.stop()
+    const gen = ++this.gen
     const ctx = engine.context()
     const stream = await openMic(deviceId, { stereo: settings.stereo !== false, sampleRate: settings.sampleRate !== 'auto' ? Number(settings.sampleRate) : undefined })
+    if (gen !== this.gen) { closeMic(stream); return { superseded: true, channels: this.channels, deviceId: '' } }
     this.stream = stream
+    try {
+      return this.wire(ctx, stream, deviceId)
+    } catch (e) {
+      this.stop() // don't leave the input open when it can't be used
+      throw e
+    }
+  }
+
+  wire(ctx, stream, deviceId) {
     // An interface unplugged (or taken by another app) ends its track
     for (const t of stream.getAudioTracks()) t.addEventListener('ended', () => { if (this.stream === stream) this.onEnded?.() })
     this.channels = Math.min(2, channelCountOf(stream))
@@ -38,6 +64,7 @@ export class InputRig {
   }
 
   stop() {
+    this.gen++
     this.setMonitor([])
     try { this.source?.disconnect() } catch { /* already gone */ }
     closeMic(this.stream)

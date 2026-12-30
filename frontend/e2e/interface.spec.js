@@ -243,3 +243,44 @@ test('a recorded clip can be moved, trimmed and split, and Add a band hears it',
   expect(l.takeId).toBe(r.takeId)
   expect(problems).toEqual([])
 })
+
+test('loop recording stays on the beat pass after pass', async ({ page }) => {
+  test.setTimeout(150_000)
+  const problems = watch(page)
+  await fakeInterface(page, { left: 'loopback' })
+  await shortSongs(page, [['Verse', 1], ['Chorus', 1]])
+  await makeSong(page)
+  await muteAll(page)
+  await go(page, '/settings/audio')
+  await page.getByRole('button', { name: 'Measure it' }).click()
+  await expect(page.getByRole('status').filter({ hasText: /Delay measured/ })).toBeVisible({ timeout: 30_000 })
+  await openRecord(page)
+  await page.getByRole('switch', { name: 'Loop the section and keep every pass' }).click()
+  await page.getByRole('button', { name: 'Record', exact: true }).last().click()
+  await page.waitForTimeout(16_000) // count-in, then 4 or more passes of one bar
+  await page.getByRole('button', { name: 'Stop recording' }).click()
+  await expect.poll(async () => (await tracksLike(page, /\(Input 1\)/)).length).toBe(1)
+  const [rec] = await tracksLike(page, /\(Input 1\)/)
+  const ids = rec.clips[0].takes
+  expect(ids.length).toBeGreaterThanOrEqual(4)
+  // The first click of every pass sits right at the start of that pass
+  for (const id of ids.slice(0, -1)) {
+    const times = await clickTimes(page, id)
+    expect(Math.abs(times[0])).toBeLessThan(0.006)
+  }
+  expect(problems).toEqual([])
+})
+
+test('leaving the page mid-take stops the recorder and lets go of the input', async ({ page }) => {
+  const problems = watch(page)
+  await fakeInterface(page, { left: 220, right: 660 })
+  await makeSong(page)
+  await openRecord(page)
+  await page.getByRole('button', { name: 'Record', exact: true }).last().click()
+  await page.waitForTimeout(4000)
+  // Go to the song inside the app, as a menu tap would
+  await page.evaluate(() => { history.pushState({}, '', '/song'); dispatchEvent(new PopStateEvent('popstate')) })
+  await expect(page).toHaveURL(/\/song$/)
+  await expect.poll(() => page.evaluate(() => window.__fakeIface.stream.getAudioTracks()[0].readyState)).toBe('ended')
+  expect(problems).toEqual([])
+})
