@@ -5,6 +5,7 @@ import { ChevronLeftIcon, ChevronRightIcon, ArrowPathIcon } from '@heroicons/rea
 import EditorFrame from '@/components/voxmidi/studio/EditorFrame'
 import RealPartPanel from '@/components/voxmidi/studio/RealPartPanel'
 import KeysControl from '@/components/voxmidi/studio/KeysControl'
+import VariationsPanel from '@/components/voxmidi/studio/VariationsPanel'
 import { outlineBtn, plainBtn } from '@/components/voxmidi/studio/ui'
 import { useStudio } from '@/lib/studio/StudioContext'
 import { engine } from '@/lib/studio/engine'
@@ -50,6 +51,7 @@ function RollEditor() {
   const beats = end - start
   const [sel, setSel] = useState(null) // index into track.notes
   const [busy, setBusy] = useState(false)
+  const [variations, setVariations] = useState(false)
   const head = useRef(null)
   const scroller = useRef(null)
 
@@ -214,7 +216,13 @@ function RollEditor() {
           <ArrowPathIcon className={clsx('size-3.5', busy && 'animate-spin')} />
           Regenerate selection
         </button>
+        <button type="button" onClick={() => setVariations(true)} disabled={variations} className={clsx(outlineBtn, 'whitespace-nowrap')} title="Write 3 versions of this part to listen to and pick from">
+          Variations
+        </button>
       </div>
+      {variations && (
+        <VariationsPanel trackId={trackId} trackName={track.name} sectionName={sec.kind} start={start} end={end} onClose={() => setVariations(false)} />
+      )}
 
       <div ref={scroller} className="flex-1 min-h-0 overflow-auto bg-canvas select-none">
         <div className="flex min-w-min">

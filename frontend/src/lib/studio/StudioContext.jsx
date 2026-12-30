@@ -156,6 +156,15 @@ export function StudioProvider({ children }) {
   const stop = useCallback(() => {
     engine.stop()
     setPlaying(false)
+    // A preview may have played another version of the song: back to the real one
+    engine.setProject(projectRef.current)
+  }, [])
+
+  // Plays a version of the song that isn't saved, like a variation to pick from,
+  // looping over [from, to]. stop() goes back to the real song.
+  const preview = useCallback((p, from, to) => {
+    engine.play(p, { from, loop: [from, to], metronome: false, onEnd: () => { setPlaying(false); engine.setProject(projectRef.current) } })
+    setPlaying(true)
   }, [])
 
   const togglePlay = useCallback(() => {
@@ -399,13 +408,13 @@ export function StudioProvider({ children }) {
     project, setProject, undo, redo, canUndo: undoRef.current.length > 0, canRedo: redoRef.current.length > 0,
     usage, refreshUsage,
     selTrack, setSelTrack, selSection, setSelSection, cursor, setCursor, cursorRef, clipboard, setClipboard,
-    playing, play, stop, togglePlay, loopOn, setLoopOn, metro, setMetro,
+    playing, play, stop, preview, togglePlay, loopOn, setLoopOn, metro, setMetro,
     takes, addTake, latency, setLatency,
     askLog, setAskLog,
     toast, toastMsg,
     compose, openProject, regenerate, rewrite, analyzeRiff,
     saveSong, loadSong, listSongs, deleteSong, newSong, importProject,
-  }), [project, setProject, undo, redo, usage, refreshUsage, selTrack, selSection, playing, play, stop, togglePlay,
+  }), [project, setProject, undo, redo, usage, refreshUsage, selTrack, selSection, playing, play, stop, preview, togglePlay,
     loopOn, metro, cursor, setCursor, clipboard, takes, addTake, latency, setLatency, askLog, toast, toastMsg, compose, openProject, regenerate, rewrite, analyzeRiff,
     saveSong, loadSong, listSongs, deleteSong, newSong, importProject])
 
