@@ -6,6 +6,7 @@ import EditorFrame from '@/components/voxmidi/studio/EditorFrame'
 import RealPartPanel from '@/components/voxmidi/studio/RealPartPanel'
 import KeysControl from '@/components/voxmidi/studio/KeysControl'
 import VariationsPanel from '@/components/voxmidi/studio/VariationsPanel'
+import ChordPicker from '@/components/voxmidi/studio/ChordPicker'
 import { outlineBtn, plainBtn } from '@/components/voxmidi/studio/ui'
 import { useStudio } from '@/lib/studio/StudioContext'
 import { engine } from '@/lib/studio/engine'
@@ -52,6 +53,7 @@ function RollEditor() {
   const [sel, setSel] = useState(null) // index into track.notes
   const [busy, setBusy] = useState(false)
   const [variations, setVariations] = useState(false)
+  const [chordBar, setChordBar] = useState(null)
   const head = useRef(null)
   const scroller = useRef(null)
 
@@ -67,6 +69,7 @@ function RollEditor() {
   const rows = hi - lo + 1
 
   useEffect(() => setSel(null), [trackId, secIndex])
+  useEffect(() => setChordBar(null), [secIndex])
 
   useEffect(() => engine.subscribe((b) => {
     if (!head.current) return
@@ -220,6 +223,7 @@ function RollEditor() {
           Variations
         </button>
       </div>
+      {chordBar != null && <ChordPicker secIndex={secIndex} bar={chordBar} onClose={() => setChordBar(null)} />}
       {variations && (
         <VariationsPanel trackId={trackId} trackName={track.name} sectionName={sec.kind} start={start} end={end} onClose={() => setVariations(false)} />
       )}
@@ -247,10 +251,11 @@ function RollEditor() {
             {/* Chord lane */}
             <div className="relative border-b border-zinc-800 bg-zinc-900" style={{ height: CHORD_LANE, width: beats * PPB }}>
               {chordCells.map((c, b) => (
-                <div key={b} className="absolute top-1 h-[18px] flex items-center pl-1.5 rounded-[3px] bg-accent-surface text-accent-text font-mono text-xs"
+                <button key={b} type="button" onClick={() => setChordBar(b)} aria-label={`Chord of bar ${b + 1}: ${c}`} title="Change this bar's chord"
+                  className={clsx('absolute top-1 h-[18px] flex items-center pl-1.5 rounded-[3px] bg-accent-surface text-accent-text font-mono text-xs hover:ring-1 hover:ring-accent', chordBar === b && 'ring-1 ring-accent')}
                   style={{ left: b * 4 * PPB, width: 4 * PPB - 2 }}>
                   {c}
-                </div>
+                </button>
               ))}
             </div>
 

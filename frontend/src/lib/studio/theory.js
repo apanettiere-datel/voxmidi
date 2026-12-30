@@ -78,3 +78,29 @@ export function noteName(p, flats = false) {
 export function isBlackKey(p) {
   return [1, 3, 6, 8, 10].includes(p % 12)
 }
+
+// ─── What chord could come next ──────────────────────────────────────────────
+// Common moves between the chords of a key, by scale degree (0 is the home
+// chord), most likely first. From the usual pop, rock and film progressions.
+const NEXT_MAJOR = { 0: [3, 4, 5, 1], 1: [4, 6, 3], 2: [5, 3, 1], 3: [4, 0, 1, 5], 4: [0, 5, 3], 5: [3, 1, 4, 2], 6: [0, 2, 5] }
+const NEXT_MINOR = { 0: [5, 3, 6, 4], 1: [4, 6, 0], 2: [5, 3, 6], 3: [4, 0, 6, 2], 4: [0, 5, 3], 5: [6, 2, 3, 0], 6: [2, 0, 5] }
+
+// The scale degree of a chord in a key, or -1 if it isn't one of the key's chords
+export function chordDegree(keyStr, chord) {
+  const c = parseChord(chord)
+  if (!c) return -1
+  const minorish = c.quality.startsWith('m') && c.quality !== 'maj7'
+  const list = diatonicChords(keyStr).map(parseChord)
+  const exact = list.findIndex((d) => d.root === c.root && (d.quality === 'm') === minorish && (d.quality === 'dim') === (c.quality === 'dim' || c.quality === 'm7b5'))
+  return exact
+}
+
+// Chords of the key that fit well after `prev`, most likely first
+export function suggestNextChords(keyStr, prev, count = 4) {
+  const k = parseKey(keyStr) || parseKey('A minor')
+  const chords = diatonicChords(k.name)
+  const table = k.mode === 'minor' ? NEXT_MINOR : NEXT_MAJOR
+  const d = chordDegree(k.name, prev)
+  const order = d >= 0 ? table[d] : (k.mode === 'minor' ? [0, 5, 3, 6] : [0, 3, 4, 5])
+  return order.map((i) => chords[i]).filter((c) => c !== prev).slice(0, count)
+}

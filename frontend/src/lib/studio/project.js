@@ -315,3 +315,18 @@ export function makeTrack(project, role) {
     mute: false, solo: false, vol: 75, notes: [], clips: [],
   }
 }
+
+// Set the chord of one bar of a section. Sections may hold fewer chords than
+// bars (they repeat), so the list is written out bar by bar first.
+export function setBarChord(project, secIndex, bar, chord) {
+  return {
+    ...project,
+    sections: project.sections.map((s, i) => {
+      if (i !== secIndex) return s
+      const cyc = s.chords.length ? s.chords : ['C']
+      const chords = Array.from({ length: s.bars }, (_, b) => cyc[b % cyc.length])
+      chords[bar] = chord
+      return { ...s, chords }
+    }),
+  }
+}
