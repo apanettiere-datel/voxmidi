@@ -40,7 +40,7 @@ export default defineConfig({
       command: `${python} -m uvicorn main:app --port ${API_PORT}`,
       cwd: '../backend/app',
       url: `http://127.0.0.1:${API_PORT}/api/health`,
-      env: { ...process.env, DEV_MODE: 'true', VOXMIDI_DATA_DIR: dataDir, ANTHROPIC_API_KEY: '', FAL_KEY: '', ELEVENLABS_API_KEY: '', MINIMAX_API_KEY: '', OPENAI_API_KEY: '', REPLICATE_API_TOKEN: '', ACESTEP_API_URL: '', DEMUCS_API_URL: '', SEPARATOR_PROVIDER: 'mock' },
+      env: { ...process.env, DEV_MODE: 'true', VOXMIDI_DATA_DIR: dataDir, ANTHROPIC_API_KEY: '', FAL_KEY: '', ELEVENLABS_API_KEY: '', MINIMAX_API_KEY: '', OPENAI_API_KEY: '', REPLICATE_API_TOKEN: '', ACESTEP_API_URL: '', DEMUCS_API_URL: '', SEPARATOR_PROVIDER: 'mock', DEV_USAGE_LIMIT: '100000' },
       reuseExistingServer: false,
       timeout: 120_000,
     },

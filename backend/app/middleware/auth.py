@@ -192,6 +192,12 @@ async def get_current_user(
 
     if DEV_MODE:
         user = _upsert_user(db, "dev", "dev@local", "Dev")
+        # Lets the browser tests run every device size in one go without
+        # using up the monthly song limit. Only read in DEV_MODE.
+        dev_limit = os.environ.get("DEV_USAGE_LIMIT", "").strip()
+        if dev_limit.isdigit() and user.usage_limit != int(dev_limit):
+            user.usage_limit = int(dev_limit)
+            db.commit()
         return user
 
     if not authorization or not authorization.startswith("Bearer "):
