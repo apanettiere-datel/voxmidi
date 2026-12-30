@@ -26,7 +26,9 @@ test('describe a beat, play it and export valid files', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
-test('piano roll: tap or click adds a note, a finger swipe only scrolls', async ({ page }, testInfo) => {
+test('piano roll: tap or click adds a note, a finger swipe only scrolls', async ({ page, browserName }, testInfo) => {
+  // The finger swipe is sent through Chrome's own touch input
+  test.skip(browserName === 'webkit' && isTouch(testInfo), 'touch swipe needs Chrome')
   const problems = watch(page)
   await makeSong(page)
   await go(page, '/song/roll')

@@ -24,11 +24,22 @@ export async function fakeInterface(page, opts = {}) {
     }
     const device = { deviceId: 'fake-2i2', groupId: 'fake', kind: 'audioinput', label: 'Scarlett 2i2 USB (fake)', toJSON() { return this } }
     const output = { deviceId: 'fake-2i2-out', groupId: 'fake', kind: 'audiooutput', label: 'Scarlett 2i2 USB (fake)', toJSON() { return this } }
-    navigator.mediaDevices.enumerateDevices = async () => [device, output]
-    navigator.mediaDevices.getUserMedia = async (constraints) => {
+    // Safari's engine in the test runner may have no media devices at all
+    let md = navigator.mediaDevices
+    if (!md) {
+      md = new EventTarget()
+      Object.defineProperty(navigator, 'mediaDevices', { value: md, configurable: true })
+    }
+    const define = (name, fn) => {
+      try { Object.defineProperty(md, name, { value: fn, configurable: true, writable: true }) } catch { md[name] = fn }
+    }
+    define('enumerateDevices', async () => [device, output])
+    define('getUserMedia', async (constraints) => {
       if (o.deny) throw new DOMException('Permission denied', 'NotAllowedError')
       if (!constraints?.audio) throw new DOMException('Only audio here', 'NotSupportedError')
-      const ctx = window.__voxmidi.engine.context()
+      // The studio's own audio engine where the page has one (so loopback can
+      // hear it), else a context of our own, as on the riff and drum pages
+      const ctx = window.__voxmidi?.engine.context() || (window.__fakeCtx ||= new AudioContext())
       const dest = ctx.createMediaStreamDestination()
       dest.channelCount = 2
       dest.channelCountMode = 'explicit'
@@ -59,7 +70,7 @@ export async function fakeInterface(page, opts = {}) {
         stream,
       }
       return stream
-    }
+    })
   }, opts)
 }
 

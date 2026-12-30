@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { watch, go } from './helpers'
+import { fakeInterface } from './fakeInterface'
 
 async function recordFor(page, ms) {
   await page.getByRole('button', { name: 'Start recording' }).first().click()
@@ -18,8 +19,10 @@ test('Song Generator makes an instrumental (stand-in)', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
-test('Jam generates parts around a recorded riff (stand-in)', async ({ page }) => {
+test('Jam generates parts around a recorded riff (stand-in)', async ({ page, browserName }) => {
   const problems = watch(page)
+  // Safari's engine has no fake microphone of its own
+  if (browserName === 'webkit') await fakeInterface(page, { left: 220 })
   await go(page, '/jam')
   await recordFor(page, 3000)
   await page.getByRole('button', { name: /Generate parts/ }).click()
@@ -27,8 +30,10 @@ test('Jam generates parts around a recorded riff (stand-in)', async ({ page }) =
   expect(problems).toEqual([])
 })
 
-test('Beatbox drums turns a recording into a grid', async ({ page }) => {
+test('Beatbox drums turns a recording into a grid', async ({ page, browserName }) => {
   const problems = watch(page)
+  // Safari's engine has no fake microphone of its own
+  if (browserName === 'webkit') await fakeInterface(page, { left: 220 })
   await go(page, '/drums')
   await recordFor(page, 3000)
   await page.getByRole('button', { name: /Analyze beatbox/ }).click()
@@ -80,8 +85,10 @@ test('a Song Generator result opens in the studio, and the Library lists studio 
 
 // iPhone Safari can't record WebM, only MP4/AAC. Make this browser behave the
 // same way and check that a recording still goes up, named .m4a, and works.
-test('a recording in MP4, as iPhone Safari makes, uploads and analyzes', async ({ page }) => {
+test('a recording in MP4, as iPhone Safari makes, uploads and analyzes', async ({ page, browserName }) => {
   const problems = watch(page)
+  // Safari's engine has no fake microphone of its own
+  if (browserName === 'webkit') await fakeInterface(page, { left: 220 })
   await page.addInitScript(() => {
     const real = MediaRecorder.isTypeSupported.bind(MediaRecorder)
     MediaRecorder.isTypeSupported = (t) => !/webm|ogg/.test(t) && real(t)

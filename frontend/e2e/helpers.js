@@ -48,4 +48,5 @@ export async function project(page) {
 export const noteCount = async (page) => (await project(page)).tracks.reduce((a, t) => a + t.notes.length, 0)
 export const takeIds = async (page) => (await project(page)).tracks.flatMap((t) => (t.clips || []).map((c) => c.takeId))
 
-export const isTouch = (testInfo) => testInfo.project.name !== 'desktop'
+// Phone sizes have touch; the computer sizes (Chrome and Safari's engine) don't
+export const isTouch = (testInfo) => !!testInfo.project.use.hasTouch
