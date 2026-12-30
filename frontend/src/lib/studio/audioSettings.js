@@ -101,3 +101,12 @@ export function splitPasses(samples, sampleRate, passSeconds, minSeconds = 0.5) 
   }
   return out
 }
+
+// Plain words for why an input wouldn't open
+export function inputErrorMessage(e) {
+  const name = e?.name || ''
+  if (name === 'NotAllowedError' || name === 'SecurityError') return "Microphone access is blocked for this site. Allow it in the browser's site settings (the icon left of the address), then press Turn on inputs."
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return "No input found. Plug in your interface, or pick another input in Audio settings, then press Turn on inputs."
+  if (name === 'NotReadableError' || name === 'AbortError') return "The input is busy or stopped responding. Close other apps using it (like a DAW or a call), replug the interface, then press Turn on inputs."
+  return "Can't reach your input. Check the browser's microphone permission, and that the interface is plugged in, then try again."
+}

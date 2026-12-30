@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'fs'
 import { watch, shortSongs, makeSong, project, noteCount, takeIds, isTouch, go } from './helpers'
+import { fakeInterface } from './fakeInterface'
 
 test.beforeEach(async ({ page }) => { await shortSongs(page) })
 
@@ -62,8 +63,10 @@ test('drum editor: toggle a step and undo it', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
-test('record a take with the microphone and place it', async ({ page }) => {
+test('record a take with the microphone and place it', async ({ page, browserName }) => {
   const problems = watch(page)
+  // Safari's engine has no fake microphone of its own
+  if (browserName === 'webkit') await fakeInterface(page, { left: 220 })
   await makeSong(page)
   await go(page, '/record')
   await page.getByRole('button', { name: 'Guitar or keys' }).first().click()

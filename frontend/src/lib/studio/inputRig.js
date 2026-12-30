@@ -20,6 +20,8 @@ export class InputRig {
     const ctx = engine.context()
     const stream = await openMic(deviceId, { stereo: settings.stereo !== false, sampleRate: settings.sampleRate !== 'auto' ? Number(settings.sampleRate) : undefined })
     this.stream = stream
+    // An interface unplugged (or taken by another app) ends its track
+    for (const t of stream.getAudioTracks()) t.addEventListener('ended', () => { if (this.stream === stream) this.onEnded?.() })
     this.channels = Math.min(2, channelCountOf(stream))
     this.source = ctx.createMediaStreamSource(stream)
     this.splitter = ctx.createChannelSplitter(Math.max(2, this.channels))
@@ -96,3 +98,6 @@ export class InputRig {
 }
 
 export const rig = new InputRig()
+
+// The browser tests reach the engine and input through this, in dev only
+if (import.meta.env?.DEV && typeof window !== 'undefined') window.__voxmidi = { engine, rig }

@@ -34,6 +34,12 @@ export default defineConfig({
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
     { name: 'iphone', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' } },
     { name: 'android', use: { ...devices['Pixel 7'] } },
+    // Safari's engine (WebKit), when PW_WEBKIT=1. It can't use Chrome's fake
+    // microphone, so tests that record use the pretend interface instead.
+    ...(process.env.PW_WEBKIT ? [
+      { name: 'safari', use: { ...devices['Desktop Safari'], permissions: [], launchOptions: {} } },
+      { name: 'safari-iphone', use: { ...devices['iPhone 13'], permissions: [], launchOptions: {} } },
+    ] : []),
   ],
   webServer: [
     {

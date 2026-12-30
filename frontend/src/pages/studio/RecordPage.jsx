@@ -8,7 +8,7 @@ import { useStudio } from '@/lib/studio/StudioContext'
 import { engine } from '@/lib/studio/engine'
 import { listInputs, measureLatency, toBuffer } from '@/lib/studio/capture'
 import { rig } from '@/lib/studio/inputRig'
-import { inputChoices, channelsFor, splitPasses, browserAudioSupport } from '@/lib/studio/audioSettings'
+import { inputChoices, channelsFor, splitPasses, browserAudioSupport, inputErrorMessage } from '@/lib/studio/audioSettings'
 import { noteOf } from '@/lib/studio/tuner'
 import { sectionRanges, updateTrack, makeTrack, trackById, BEATS_PER_BAR, FX_PRESETS } from '@/lib/studio/project'
 import { INSTRUMENTS } from './RiffPage'
@@ -166,6 +166,17 @@ export default function RecordPage() {
     if (takeSel == null && takes.length) setTakeSel(takes[takes.length - 1].id)
   }, [takes, takeSel])
 
+  // Interface unplugged: keep what was recorded so far, then say so
+  useEffect(() => {
+    rig.onEnded = async () => {
+      if (rec.current) await stopRecording()
+      rig.stop()
+      setChannels(0)
+      setMicError('Your input stopped, so recording stopped. Anything recorded before that was kept. Plug the interface back in and press Turn on inputs.')
+    }
+    return () => { rig.onEnded = null }
+  })
+
   // Release the input when leaving the page
   useEffect(() => () => {
     cancelAnimationFrame(raf.current)
@@ -203,8 +214,8 @@ export default function RecordPage() {
       cancelAnimationFrame(raf.current)
       meter()
       return true
-    } catch {
-      setMicError("Can't reach your input. Check the browser's microphone permission, and that the interface is plugged in, then try again.")
+    } catch (e) {
+      setMicError(inputErrorMessage(e))
       return false
     }
   }
@@ -325,7 +336,7 @@ export default function RecordPage() {
 
   async function runLatency() {
     if (!(await ensureInput())) return null
-    const ms = await measureLatency(engine.context(), rig.source)
+    const ms = await measureLatency(engine.context(), rig.source, engine.master)
     if (ms != null) setLatency(ms)
     return ms
   }

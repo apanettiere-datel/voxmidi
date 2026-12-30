@@ -6,7 +6,7 @@ import { useStudio } from '@/lib/studio/StudioContext'
 import { engine } from '@/lib/studio/engine'
 import { listInputs, listOutputs, measureLatency } from '@/lib/studio/capture'
 import { rig } from '@/lib/studio/inputRig'
-import { SAMPLE_RATES, BUFFERS, browserAudioSupport } from '@/lib/studio/audioSettings'
+import { SAMPLE_RATES, BUFFERS, browserAudioSupport, inputErrorMessage } from '@/lib/studio/audioSettings'
 import { Toggle, panel, outlineBtn } from '@/components/voxmidi/studio/ui'
 
 const field = 'rounded-lg border border-line-strong bg-raised px-2 py-1.5 text-sm text-primary'
@@ -33,6 +33,7 @@ export default function AudioSettingsPage() {
   const [channels, setChannels] = useState(null)
   const [measuring, setMeasuring] = useState(false)
   const [reported, setReported] = useState(null)
+  const [error, setError] = useState('')
 
   async function refresh() {
     try {
@@ -52,10 +53,11 @@ export default function AudioSettingsPage() {
     try {
       const { channels: n } = await rig.start(audio)
       setChannels(n)
+      setError('')
       await refresh()
       setReported(engine.outputLatencyMs())
-    } catch {
-      toast("Can't reach your input. Check the browser's microphone permission and that the interface is plugged in.")
+    } catch (e) {
+      setError(inputErrorMessage(e))
     }
   }
 
@@ -63,7 +65,7 @@ export default function AudioSettingsPage() {
     setMeasuring(true)
     try {
       if (!rig.open) await allow()
-      const ms = rig.open ? await measureLatency(engine.context(), rig.source) : null
+      const ms = rig.open ? await measureLatency(engine.context(), rig.source, engine.master) : null
       if (ms != null) { setLatency(ms); toast(`Delay measured: ${ms} ms. Takes now line up by that much.`) }
       else toast("Didn't hear the clicks. Turn the speakers up or hold the mic near them, then try again.")
     } finally {
@@ -97,6 +99,7 @@ export default function AudioSettingsPage() {
             {inputs.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
           </select>
           <button type="button" onClick={allow} className={clsx(outlineBtn, 'self-start')}>{named ? 'Check my inputs' : 'Allow microphone access to see device names'}</button>
+          {error && <p role="alert" className="text-xs text-[var(--warning-text)]">{error}</p>}
           {channels != null && <p className="text-xs text-faint" data-testid="input-channels">{channels >= 2 ? 'Two inputs found: input 1 and input 2 can record on separate tracks.' : 'One input channel found.'}</p>}
         </Row>
         <Row label="Output device" htmlFor="audio-output" hint="Where the song and monitoring play, such as the Scarlett's headphone jack.">

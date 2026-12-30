@@ -1,11 +1,14 @@
 import { test, expect } from '@playwright/test'
 import { watch, shortSongs, makeSong, go, project } from './helpers'
+import { fakeInterface } from './fakeInterface'
 
 // Recording with an audio interface. The browser here uses a fake microphone
-// (a steady beep), so these check the flow, not a real Scarlett.
+// (a pretend two-input interface with a tone on each input), so these check
+// the flow, not a real Scarlett.
 
 test('audio settings: buffer and monitoring stay set, and the input can be opened', async ({ page }) => {
   const problems = watch(page)
+  await fakeInterface(page, { left: 220, right: 660, level: 0.99 })
   await go(page, '/settings/audio')
   await expect(page.getByRole('heading', { name: 'Audio and recording' })).toBeVisible()
   await expect(page.getByTestId('browser-support')).toContainText('both inputs')
@@ -25,6 +28,7 @@ test('audio settings: buffer and monitoring stay set, and the input can be opene
 test('record an armed input straight onto a new track, then fade and turn it down', async ({ page }) => {
   test.setTimeout(120_000)
   const problems = watch(page)
+  await fakeInterface(page, { left: 220, right: 660, level: 0.99 })
   await shortSongs(page)
   await makeSong(page)
   await go(page, '/record')
@@ -32,6 +36,8 @@ test('record an armed input straight onto a new track, then fade and turn it dow
   const row = page.getByTestId('input-1')
   await expect(row).toBeVisible()
   await expect(row.getByRole('button', { name: 'Arm Input 1' })).toHaveAttribute('aria-pressed', 'true')
+  // A signal at full scale shows the clip warning on that input
+  await expect(row.getByRole('alert')).toContainText('turn the input 1 gain knob down')
   await expect(page.getByTestId('tuner')).toBeVisible()
   await page.getByRole('switch', { name: 'Monitoring' }).click()
   await expect(page.getByText(/Use headphones/)).toBeVisible()
@@ -62,6 +68,7 @@ test('record an armed input straight onto a new track, then fade and turn it dow
 test('loop recording keeps each pass as a take to pick from', async ({ page }) => {
   test.setTimeout(150_000)
   const problems = watch(page)
+  await fakeInterface(page, { left: 220, right: 660, level: 0.99 })
   await shortSongs(page, [['Verse', 1], ['Chorus', 1]])
   await makeSong(page)
   await go(page, '/record')
@@ -77,6 +84,10 @@ test('loop recording keeps each pass as a take to pick from', async ({ page }) =
   const clip = (await rec()).clips[0]
   expect(clip.takes.length).toBeGreaterThanOrEqual(2)
   expect(clip.takeId).toBe(clip.takes.at(-1)) // the last pass plays
+  // Every full pass is exactly one section long (1 bar here), so they swap cleanly
+  const spb = 60 / (await project(page)).tempo
+  const lengths = await page.evaluate((ids) => ids.map((id) => window.__voxmidi.engine.takes.get(id).duration), clip.takes)
+  for (const d of lengths.slice(0, -1)) expect(Math.abs(d - 4 * spb)).toBeLessThan(0.01)
 
   await go(page, '/song')
   await page.locator('[data-clip]').last().dispatchEvent('pointerdown', { button: 0, clientX: 0, clientY: 0, pointerId: 1 })
