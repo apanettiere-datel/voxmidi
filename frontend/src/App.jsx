@@ -13,6 +13,7 @@ const DrumGridPage = lazy(() => import('@/pages/DrumGridPage'))
 const MidiWorkshopPage = lazy(() => import('@/pages/MidiWorkshopPage'))
 const LibraryPage = lazy(() => import('@/pages/LibraryPage'))
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
+const AudioSettingsPage = lazy(() => import('@/pages/AudioSettingsPage'))
 const SignInPage = lazy(() => import('@/pages/SignInPage'))
 const SignUpPage = lazy(() => import('@/pages/SignUpPage'))
 const SharePage = lazy(() => import('@/pages/SharePage'))
@@ -170,6 +171,7 @@ function AppRoutes() {
           <Route path="/midi" element={<MidiWorkshopPage />} />
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/settings/audio" element={<AudioSettingsPage />} />
           <Route path="/describe" element={<DescribePage />} />
           <Route path="/song" element={<SongPage />} />
           <Route path="/song/drums" element={<StudioDrumsPage />} />

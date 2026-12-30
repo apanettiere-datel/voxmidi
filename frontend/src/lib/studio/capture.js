@@ -7,14 +7,16 @@ const WORKLET = `
 class VoxCapture extends AudioWorkletProcessor {
   constructor() { super(); this.buf = []; this.len = 0; this.start = null }
   process(inputs) {
-    const ch = inputs[0] && inputs[0][0]
-    if (ch) {
+    const chans = inputs[0]
+    if (chans && chans.length) {
       if (this.start === null) this.start = currentTime
-      this.buf.push(ch.slice(0)); this.len += ch.length
+      this.buf.push(chans.map((c) => c.slice(0))); this.len += chans[0].length
       if (this.len >= 4096) {
-        const out = new Float32Array(this.len); let o = 0
-        for (const b of this.buf) { out.set(b, o); o += b.length }
-        this.port.postMessage({ start: this.start, data: out }, [out.buffer])
+        const n = this.buf[0].length
+        const out = Array.from({ length: n }, () => new Float32Array(this.len))
+        let o = 0
+        for (const b of this.buf) { for (let c = 0; c < n; c++) out[c].set(b[c] || b[0], o); o += b[0].length }
+        this.port.postMessage({ start: this.start, data: out }, out.map((x) => x.buffer))
         this.buf = []; this.len = 0; this.start = null
       }
     }
@@ -34,23 +36,35 @@ async function ensureWorklet(ctx) {
   loaded.add(ctx)
 }
 
-// Opens the mic. Call closeMic(stream) when done so iPhone goes back to
-// normal playback (see audioSession.js).
-export async function openMic(deviceId) {
+// Opens an input (a mic, or an audio interface like a Scarlett 2i2) with no
+// browser processing, asking for both channels of a two-input device. Call
+// closeMic(stream) when done so iPhone goes back to normal playback.
+export async function openMic(deviceId, { stereo = true, sampleRate } = {}) {
   micOn()
+  const base = {
+    deviceId: deviceId ? { exact: deviceId } : undefined,
+    echoCancellation: false,
+    noiseSuppression: false,
+    autoGainControl: false,
+  }
   try {
     return await navigator.mediaDevices.getUserMedia({
-    audio: {
-      deviceId: deviceId ? { exact: deviceId } : undefined,
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-    },
+      audio: { ...base, channelCount: stereo ? { ideal: 2 } : { ideal: 1 }, ...(sampleRate ? { sampleRate: { ideal: sampleRate } } : {}) },
     })
   } catch (e) {
+    // Some browsers reject the extra hints: try once more with the plain request
+    if (e?.name === 'OverconstrainedError' || e?.name === 'TypeError') {
+      try { return await navigator.mediaDevices.getUserMedia({ audio: base }) } catch (e2) { micOff(); throw e2 }
+    }
     micOff()
     throw e
   }
+}
+
+// How many channels the open input really gives (2 for a 2i2 in Chrome or Edge)
+export function channelCountOf(stream) {
+  const s = stream?.getAudioTracks()[0]?.getSettings?.() || {}
+  return s.channelCount || 1
 }
 
 export function closeMic(stream) {
@@ -64,11 +78,20 @@ export async function listInputs() {
   return devs.filter((d) => d.kind === 'audioinput').map((d, i) => ({ id: d.deviceId, label: d.label || `Input ${i + 1}` }))
 }
 
-// Records a source node. stop() returns { samples, startTime, sampleRate },
-// where startTime is the context time of samples[0].
-export async function startCapture(ctx, source) {
+export async function listOutputs() {
+  const devs = await navigator.mediaDevices.enumerateDevices()
+  return devs.filter((d) => d.kind === 'audiooutput').map((d, i) => ({ id: d.deviceId, label: d.label || `Output ${i + 1}` }))
+}
+
+// Records a source node, every channel it has (up to `channels`). stop()
+// returns { channels, samples, startTime, sampleRate }: samples is the first
+// channel, and startTime is the context time of sample 0.
+export async function startCapture(ctx, source, channels = 1) {
   await ensureWorklet(ctx)
-  const node = new AudioWorkletNode(ctx, 'vox-capture', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1 })
+  const node = new AudioWorkletNode(ctx, 'vox-capture', {
+    numberOfInputs: 1, numberOfOutputs: 1,
+    channelCount: Math.max(1, channels), channelCountMode: 'explicit', channelInterpretation: 'discrete',
+  })
   const sink = ctx.createGain()
   sink.gain.value = 0
   source.connect(node)
@@ -82,16 +105,17 @@ export async function startCapture(ctx, source) {
       node.disconnect()
       sink.disconnect()
       node.port.onmessage = null
-      if (!chunks.length) return { samples: new Float32Array(0), startTime: ctx.currentTime, sampleRate: ctx.sampleRate }
+      if (!chunks.length) return { channels: [new Float32Array(0)], samples: new Float32Array(0), startTime: ctx.currentTime, sampleRate: ctx.sampleRate }
       const startTime = chunks[0].start
-      const total = chunks.reduce((a, c) => a + c.data.length, 0)
-      const samples = new Float32Array(total)
+      const total = chunks.reduce((a, c) => a + c.data[0].length, 0)
+      const n = chunks[0].data.length
+      const out = Array.from({ length: n }, () => new Float32Array(total))
       // Place each chunk by its own timestamp so a dropped block can't shift later audio
       for (const c of chunks) {
         const at = Math.round((c.start - startTime) * ctx.sampleRate)
-        if (at >= 0 && at + c.data.length <= total) samples.set(c.data, at)
+        if (at >= 0 && at + c.data[0].length <= total) for (let k = 0; k < n; k++) out[k].set(c.data[k] || c.data[0], at)
       }
-      return { samples, startTime, sampleRate: ctx.sampleRate }
+      return { channels: out, samples: out[0], startTime, sampleRate: ctx.sampleRate }
     },
   }
 }
@@ -130,8 +154,10 @@ export async function measureLatency(ctx, source) {
   return Math.round(found[Math.floor(found.length / 2)])
 }
 
+// One channel (Float32Array) or several (array of them) as an AudioBuffer
 export function toBuffer(ctx, samples, sampleRate) {
-  const buf = ctx.createBuffer(1, Math.max(1, samples.length), sampleRate)
-  buf.copyToChannel(samples, 0)
+  const chans = Array.isArray(samples) ? samples : [samples]
+  const buf = ctx.createBuffer(chans.length, Math.max(1, chans[0].length), sampleRate)
+  chans.forEach((c, i) => buf.copyToChannel(c, i))
   return buf
 }

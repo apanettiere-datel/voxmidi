@@ -16,10 +16,11 @@ export function splitClip(c, beat, spb) {
   if (beat <= c.startBeat + EPS) return [null, c]
   if (beat >= end - EPS) return [c, null]
   const head = (beat - c.startBeat) * spb
-  return [
-    { ...c, duration: head },
-    { ...c, id: newId(), startBeat: beat, offset: c.offset + head, duration: c.duration - head },
-  ]
+  // The fade in stays on the first half, the fade out on the second
+  const { fadeIn, fadeOut, ...rest } = c
+  const a = { ...rest, duration: head, ...(fadeIn ? { fadeIn: Math.min(fadeIn, head) } : {}) }
+  const b = { ...rest, id: newId(), startBeat: beat, offset: c.offset + head, duration: c.duration - head, ...(fadeOut ? { fadeOut: Math.min(fadeOut, c.duration - head) } : {}) }
+  return [a, b]
 }
 
 // Everything in [a, b) removed. Notes that started earlier are shortened to end at a;

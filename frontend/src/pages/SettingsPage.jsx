@@ -9,6 +9,7 @@ import { Field, FieldGroup, Label, Description } from '@/components/catalyst/fie
 import { Input } from '@/components/catalyst/input'
 import { Select } from '@/components/catalyst/select'
 import { Divider } from '@/components/catalyst/divider'
+import { Link } from 'react-router-dom'
 
 const CLERK_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
 
@@ -136,6 +137,13 @@ export default function SettingsPage() {
             </Select>
           </Field>
         </FieldGroup>
+      </div>
+
+      {/* Audio */}
+      <div>
+        <h2 className="text-base font-semibold text-primary">Audio and recording</h2>
+        <Divider className="mt-3 mb-6" />
+        <p className="text-sm text-muted">Mic or audio interface, output, buffer, monitoring and recording delay. <Link to="/settings/audio" className="text-accent-text hover:underline">Open audio settings</Link></p>
       </div>
 
       {/* About */}

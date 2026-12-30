@@ -67,14 +67,17 @@ test('record a take with the microphone and place it', async ({ page }) => {
   await makeSong(page)
   await go(page, '/record')
   await page.getByRole('button', { name: 'Guitar or keys' }).first().click()
+  const before = (await takeIds(page)).length
   await page.getByRole('button', { name: 'Record', exact: true }).last().click()
   await page.waitForTimeout(8000)
   const stop = page.getByRole('button', { name: 'Stop recording' })
   if (await stop.isVisible()) await stop.click()
-  const before = (await takeIds(page)).length
+  // With a song open, the take lands on its track straight away
+  await expect.poll(async () => (await takeIds(page)).length).toBe(before + 1)
+  // and can still be placed again from the takes list
   await page.getByRole('button', { name: 'Use this take' }).click()
   await expect(page).toHaveURL(/\/song$/)
-  await expect.poll(async () => (await takeIds(page)).length).toBe(before + 1)
+  await expect.poll(async () => (await takeIds(page)).length).toBe(before + 2)
   expect(problems).toEqual([])
 })
 

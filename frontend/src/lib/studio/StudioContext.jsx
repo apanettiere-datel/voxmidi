@@ -7,6 +7,7 @@ import { engine } from './engine'
 import { listTakes, saveTake, peaksOf } from './takes'
 import { fromServer, blankProject, totalBars, sectionRanges, spliceNotes, updateTrack, trackById, composerPart, BEATS_PER_BAR } from './project'
 import { wavBytes } from './files'
+import { loadAudioSettings, saveAudioSettings, contextOptions } from './audioSettings'
 
 const StudioContext = createContext(null)
 const STORE_KEY = 'voxmidi.studio.project.v1'
@@ -56,6 +57,19 @@ export function StudioProvider({ children }) {
   const [metro, setMetro] = useState(false)
   const [takes, setTakes] = useState([])
   const [latency, setLatencyState] = useState(() => load(LATENCY_KEY, null))
+  // Audio interface settings (devices, sample rate, buffer, monitoring)
+  const [audio, setAudioState] = useState(() => {
+    const a = loadAudioSettings()
+    engine.configure({ options: contextOptions(a), outputId: a.outputId })
+    return a
+  })
+  const setAudio = useCallback((patch) => {
+    setAudioState((prev) => {
+      const next = saveAudioSettings({ ...prev, ...patch })
+      engine.configure({ options: contextOptions(next), outputId: next.outputId })
+      return next
+    })
+  }, [])
   const [askLog, setAskLog] = useState([])
   const [toastMsg, setToastMsg] = useState(null)
   const toastTimer = useRef(null)
@@ -222,7 +236,7 @@ export function StudioProvider({ children }) {
   }, [])
 
   const addTake = useCallback(async (buffer, extra = {}) => {
-    const id = `take-${Date.now().toString(36)}`
+    const id = `take-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
     const meta = {
       id,
       name: `Take ${takes.length + 1}`,
@@ -409,13 +423,13 @@ export function StudioProvider({ children }) {
     usage, refreshUsage,
     selTrack, setSelTrack, selSection, setSelSection, cursor, setCursor, cursorRef, clipboard, setClipboard,
     playing, play, stop, preview, togglePlay, loopOn, setLoopOn, metro, setMetro,
-    takes, addTake, latency, setLatency,
+    takes, addTake, latency, setLatency, audio, setAudio,
     askLog, setAskLog,
     toast, toastMsg,
     compose, openProject, regenerate, rewrite, analyzeRiff,
     saveSong, loadSong, listSongs, deleteSong, newSong, importProject,
   }), [project, setProject, undo, redo, usage, refreshUsage, selTrack, selSection, playing, play, stop, preview, togglePlay,
-    loopOn, metro, cursor, setCursor, clipboard, takes, addTake, latency, setLatency, askLog, toast, toastMsg, compose, openProject, regenerate, rewrite, analyzeRiff,
+    loopOn, metro, cursor, setCursor, clipboard, takes, addTake, latency, setLatency, audio, setAudio, askLog, toast, toastMsg, compose, openProject, regenerate, rewrite, analyzeRiff,
     saveSong, loadSong, listSongs, deleteSong, newSong, importProject])
 
   return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>

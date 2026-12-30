@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import {
   PlusIcon, MinusIcon, ChevronLeftIcon, ChevronRightIcon, DocumentDuplicateIcon, TrashIcon, ScissorsIcon,
@@ -13,6 +13,7 @@ import ToolSheet from '@/components/voxmidi/studio/ToolSheet'
 import useNarrow from '@/lib/useNarrow'
 import SongBuilderPanel from '@/components/voxmidi/studio/SongBuilderPanel'
 import StemSplitButton from '@/components/voxmidi/studio/StemSplitButton'
+import ClipPanel from '@/components/voxmidi/studio/ClipPanel'
 import { Wave } from '@/components/voxmidi/studio/ui'
 import { useStudio } from '@/lib/studio/StudioContext'
 import { engine } from '@/lib/studio/engine'
@@ -157,7 +158,9 @@ function SongTimeline() {
   const [snap, setSnap] = useState(1)
   const zoom = (updater) => { setUserZoomed(true); setBW(updater) }
   const [addOpen, setAddOpen] = useState(false)
-  const [bandOpen, setBandOpen] = useState(false)
+  const [params] = useSearchParams()
+  // /song?band=1 opens the Band panel, to build parts around a recording
+  const [bandOpen, setBandOpen] = useState(() => params.get('band') === '1')
   const [songOpen, setSongOpen] = useState(false)
   const [inspect, setInspect] = useState(null)
   const [dropAt, setDropAt] = useState(null)
@@ -621,6 +624,10 @@ function SongTimeline() {
         <button type="button" className={tool} onClick={() => zoom((w) => Math.min(120, Math.round(w * 1.25)))} title="Zoom in (+)"><PlusIcon className="size-3.5" /></button>
         {userZoomed && <button type="button" className={tool} onClick={() => setUserZoomed(false)} title="Fit the timeline to the window">Fit</button>}
       </div>
+      {(() => {
+        const sc = !(sel && sel.end > sel.start) && selectedClip()
+        return sc && sc.track.kind === 'audio' ? <ClipPanel trackId={sc.track.id} clip={sc.clip} takeById={takeById} /> : null
+      })()}
 
       <div ref={scroller} className="flex-1 min-h-0 overflow-auto bg-app">
         <div className="flex min-w-min">

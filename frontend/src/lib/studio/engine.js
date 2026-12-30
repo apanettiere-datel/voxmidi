@@ -135,6 +135,29 @@ function impulse(ctx, seconds, decay) {
   return buf
 }
 
+// Gain automation for a clip with fades and a volume (dB), as
+// [secondsFromStart, value, 'set' | 'ramp'] steps, starting `into` seconds in
+export function clipEnvelope(c, into = 0) {
+  const g = Math.pow(10, (c.gain || 0) / 20)
+  const D = c.duration
+  const fi = Math.min(c.fadeIn || 0, D)
+  const fo = Math.min(c.fadeOut || 0, D - fi)
+  const steps = []
+  if (fi > 0 && into < fi) {
+    steps.push([0, g * (into / fi), 'set'])
+    steps.push([fi - into, g, 'ramp'])
+  } else {
+    steps.push([0, g, 'set'])
+  }
+  if (fo > 0) {
+    const foStart = D - fo
+    if (into < foStart) steps.push([foStart - into, g, 'set'])
+    else steps.push([0, g * ((D - into) / fo), 'set'])
+    steps.push([D - into, 0, 'ramp'])
+  }
+  return steps
+}
+
 export class Voices {
   constructor(ctx, destination) {
     this.ctx = ctx
@@ -299,10 +322,22 @@ export class Voices {
     env(g, t, atk, dur + tail, (n.v / 127) * base * 1.6 / Math.sqrt(count))
   }
 
-  clip(track, buffer, when, offset, duration) {
+  // clip carries its fades and volume; into = seconds into the clip where
+  // playback starts (0 unless the song started in the middle of it)
+  clip(track, buffer, when, offset, duration, clip = null, into = 0) {
     const src = this.ctx.createBufferSource()
     src.buffer = buffer
-    src.connect(this.output(track).head)
+    let dest = this.output(track).head
+    if (clip && (clip.gain || clip.fadeIn || clip.fadeOut)) {
+      const g = this.ctx.createGain()
+      for (const [t, v, kind] of clipEnvelope(clip, into)) {
+        if (kind === 'ramp') g.gain.linearRampToValueAtTime(v, when + t)
+        else g.gain.setValueAtTime(v, when + t)
+      }
+      g.connect(dest)
+      dest = g
+    }
+    src.connect(dest)
     src.start(when, Math.max(0, offset), Math.max(0, duration))
     return src
   }
@@ -325,12 +360,44 @@ export class Engine {
     this.takes = new Map() // takeId -> AudioBuffer
   }
 
+  // Audio settings: { latencyHint, sampleRate } for the context and an output
+  // device id. A change to the first two starts a fresh context next time.
+  configure({ options = {}, outputId = '' } = {}) {
+    const key = JSON.stringify(options)
+    if (this.ctx && this.optionsKey !== key) {
+      this.stop()
+      this.ctx.close?.()
+      this.ctx = null
+    }
+    this.options = options
+    this.optionsKey = key
+    this.outputId = outputId
+    if (this.ctx) this.applyOutput()
+  }
+
+  applyOutput() {
+    if (!this.ctx?.setSinkId) return Promise.resolve(false)
+    return this.ctx.setSinkId(this.outputId || '').then(() => true, () => false)
+  }
+
+  // Delay from the context to the speakers or headphones, in ms, as the browser reports it
+  outputLatencyMs() {
+    const c = this.ctx
+    return c ? Math.round(((c.baseLatency || 0) + (c.outputLatency || 0)) * 1000) : null
+  }
+
   context() {
     playbackOn()
     if (!this.ctx) {
-      this.ctx = new (window.AudioContext || window.webkitAudioContext)()
+      const AC = window.AudioContext || window.webkitAudioContext
+      try {
+        this.ctx = new AC(this.options || {})
+      } catch {
+        this.ctx = new AC() // a sample rate the device can't do: fall back to its own
+      }
       this.master = masterBus(this.ctx)
       this.voices = new Voices(this.ctx, this.master)
+      if (this.outputId) this.applyOutput()
     }
     if (this.ctx.state === 'suspended') this.ctx.resume()
     return this.ctx
@@ -397,10 +464,10 @@ export class Engine {
             const clipEnd = c.startBeat + (c.duration / this.spb)
             // Starts inside this window, or playback began in the middle of it
             if (c.startBeat >= from && c.startBeat < end) {
-              this.sources.push(this.voices.clip(tr, buf, at(c.startBeat), c.offset, Math.min(c.duration, (hi - c.startBeat) * this.spb)))
+              this.sources.push(this.voices.clip(tr, buf, at(c.startBeat), c.offset, Math.min(c.duration, (hi - c.startBeat) * this.spb), c, 0))
             } else if (from === this.startBeat && c.startBeat < from && clipEnd > from) {
               const into = (from - c.startBeat) * this.spb
-              this.sources.push(this.voices.clip(tr, buf, at(from), c.offset + into, Math.min(c.duration - into, (hi - from) * this.spb)))
+              this.sources.push(this.voices.clip(tr, buf, at(from), c.offset + into, Math.min(c.duration - into, (hi - from) * this.spb), c, into))
             }
           }
         }
@@ -482,7 +549,7 @@ export async function renderMix(project, takes, sampleRate = 44100, channels = 2
     } else {
       for (const c of tr.clips || []) {
         const buf = takes.get(c.takeId)
-        if (buf) voices.clip(tr, buf, c.startBeat * spb, c.offset, c.duration)
+        if (buf) voices.clip(tr, buf, c.startBeat * spb, c.offset, c.duration, c, 0)
       }
     }
   }
