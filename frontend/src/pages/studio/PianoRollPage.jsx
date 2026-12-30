@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import { ChevronLeftIcon, ChevronRightIcon, ArrowPathIcon } from '@heroicons/react/20/solid'
 import EditorFrame from '@/components/voxmidi/studio/EditorFrame'
 import RealPartPanel from '@/components/voxmidi/studio/RealPartPanel'
+import KeysControl from '@/components/voxmidi/studio/KeysControl'
 import { outlineBtn, plainBtn } from '@/components/voxmidi/studio/ui'
 import { useStudio } from '@/lib/studio/StudioContext'
 import { engine } from '@/lib/studio/engine'
@@ -202,6 +203,10 @@ function RollEditor() {
         </div>
         <span className="hidden sm:inline font-mono tabular-nums text-xs text-faint whitespace-nowrap">{inSec.length} notes · {sec.bars} bars · {track.sound}</span>
         <div className="flex-1" />
+        <KeysControl
+          track={track}
+          onRecorded={(notes) => setNotes((ns) => [...ns, ...notes].sort((a, b) => a.t - b.t || a.p - b.p), { what: `Recorded ${notes.length} notes` })}
+        />
         {tools.map(([label, fn, disabled]) => (
           <button key={label} type="button" onClick={fn} disabled={disabled} className={clsx(outlineBtn, 'whitespace-nowrap', /\d/.test(label) && 'font-mono')}>{label}</button>
         ))}
